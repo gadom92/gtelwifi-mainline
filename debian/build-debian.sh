@@ -123,6 +123,14 @@ cleanup_mounts() {
 }
 trap cleanup_mounts EXIT
 
+# Ensure qemu-arm binfmt_misc handler is registered (WSL2 resets it on restart)
+if [ ! -e /proc/sys/fs/binfmt_misc/qemu-arm ]; then
+	sudo mountpoint -q /proc/sys/fs/binfmt_misc || sudo mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc 2>/dev/null || true
+	[ -e /proc/sys/fs/binfmt_misc/qemu-arm ] || \
+		printf '%s\n' ':qemu-arm:M::\x7fELF\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x28\x00:\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff:/usr/bin/qemu-arm-static:F' | \
+		sudo tee /proc/sys/fs/binfmt_misc/register >/dev/null 2>&1 || true
+fi
+
 sudo chroot "$ROOTFS" /debootstrap/debootstrap --second-stage
 
 # Install kernel modules directly into rootfs
@@ -165,9 +173,21 @@ if [ -n "$STOCK_ARCHIVE" ]; then
 				;;
 		esac
 		simg2img "$TMP_STOCK/system.img" "$TMP_STOCK/system.raw"
-		mkdir -p "$TMP_STOCK/mnt"
-		sudo mount -o ro,loop "$TMP_STOCK/system.raw" "$TMP_STOCK/mnt"
-		[ -f "$TMP_STOCK/mnt/lib/hw/camera.sc8830.so" ] && CAM_SO="$TMP_STOCK/mnt/lib/hw/camera.sc8830.so"
+		DEBUGFS=$(command -v debugfs 2>/dev/null || echo /usr/sbin/debugfs)
+		if [ -x "$DEBUGFS" ]; then
+			for p in /lib/hw/camera.sc8830.so /system/lib/hw/camera.sc8830.so; do
+				"$DEBUGFS" -R "dump $p $TMP_STOCK/camera.sc8830.so" "$TMP_STOCK/system.raw" >/dev/null 2>&1 || true
+				if [ -s "$TMP_STOCK/camera.sc8830.so" ]; then
+					CAM_SO="$TMP_STOCK/camera.sc8830.so"
+					break
+				fi
+			done
+		fi
+		if [ -z "$CAM_SO" ]; then
+			mkdir -p "$TMP_STOCK/mnt"
+			sudo mount -o ro,loop "$TMP_STOCK/system.raw" "$TMP_STOCK/mnt"
+			[ -f "$TMP_STOCK/mnt/lib/hw/camera.sc8830.so" ] && CAM_SO="$TMP_STOCK/mnt/lib/hw/camera.sc8830.so"
+		fi
 	fi
 	if [ -n "$CAM_SO" ]; then
 		sudo python3 "$REPO_ROOT/tools/camtables.py" --firmware "$CAM_SO" "$ROOTFS/lib/firmware" || \

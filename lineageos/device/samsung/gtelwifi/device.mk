@@ -122,13 +122,44 @@ PRODUCT_COMPRESSED_APEX := false
 PRODUCT_PRODUCT_PROPERTIES += \
     persist.sys.disable_rescue=true
 
-# Shader cache priming stays off: on SwiftShader (LLVM JIT on a Cortex-A7)
-# it and the boot animation kept SurfaceFlinger busy until the watchdog
-# killed the first system_server of every fresh boot (04.11., builds u and
-# 20261105b). Since lima renders (build f) the boot animation is back
-# (build o), sized for the panel instead of LineageOS' 1080 default.
+# Graphics & UI responsiveness on Mali-400 MP2 (GLES 2.0, 800x1280):
+# - Prime shader cache now that Mesa lima renders (avoids first-animation jank)
+# - Disable expensive background blurs (crush fill-rate on Mali-400)
+# - Tune HWUI caches for 1.5 GB RAM / mdpi panel
 PRODUCT_VENDOR_PROPERTIES += \
-    service.sf.prime_shader_cache=0
+    service.sf.prime_shader_cache=1 \
+    ro.surface_flinger.supports_background_blur=0 \
+    ro.sf.blurs_are_expensive=1 \
+    persist.sys.sf.disable_blurs=1 \
+    ro.hwui.texture_cache_size=36 \
+    ro.hwui.layer_cache_size=24 \
+    ro.hwui.r_buffer_cache_size=4 \
+    ro.hwui.path_cache_size=12 \
+    ro.hwui.gradient_cache_size=0.5 \
+    ro.hwui.drop_shadow_cache_size=3 \
+    ro.hwui.texture_cache_flushrate=0.4
+
+# 1.5 GB RAM / 4x Cortex-A7 memory, LMKD PSI, and ART/dex2oat tuning
+PRODUCT_VENDOR_PROPERTIES += \
+    ro.lmk.use_psi=true \
+    ro.lmk.psi_partial_stall_ms=70 \
+    ro.lmk.psi_complete_stall_ms=700 \
+    ro.lmk.kill_heaviest_task=true \
+    ro.lmk.kill_timeout_ms=100 \
+    ro.lmk.swap_free_low_percentage=10 \
+    ro.lmk.thrashing_limit=50 \
+    ro.lmk.thrashing_limit_decay=25 \
+    ro.config.max_starting_bg=4 \
+    dalvik.vm.heapstartsize=8m \
+    dalvik.vm.heapgrowthlimit=128m \
+    dalvik.vm.heapsize=256m \
+    dalvik.vm.heapminfree=512k \
+    dalvik.vm.heapmaxfree=4m \
+    dalvik.vm.heaptargetutilization=0.75 \
+    dalvik.vm.dex2oat-threads=2 \
+    dalvik.vm.boot-dex2oat-threads=4 \
+    dalvik.vm.background-dex2oat-threads=2
+
 TARGET_SCREEN_WIDTH := 800
 TARGET_SCREEN_HEIGHT := 1280
 
@@ -323,10 +354,8 @@ PRODUCT_VENDOR_PROPERTIES += \
 # Optional SC7730 VSP Codec2 service; software fallback remains available.
 $(call inherit-product, $(DEVICE_PATH)/codec2/product.mk)
 
-# Device settings (Settings > System): CPU overclocking switch. Not in the
-# 20261110 pre-release (never run on the tablet yet): build with
-# TARGET_GTELWIFI_PARTS=true to include it.
-TARGET_GTELWIFI_PARTS ?= false
+# Device settings (Settings > System): CPU 1300/1612 MHz switch.
+TARGET_GTELWIFI_PARTS ?= true
 ifeq ($(TARGET_GTELWIFI_PARTS),true)
 PRODUCT_PACKAGES += \
     GtelwifiParts

@@ -6,9 +6,9 @@
 <resources>
     <!-- Brightness slider minimum. The lowest slider position mapped to
          backlight level 0, which pwm-backlight treats as "off" (screen
-         black, 07.11.). 0.01 keeps the slider at level >= 1, which is
-         still visible (vendor curve: duty 3/255). -->
-    <item name="config_screenBrightnessSettingMinimumFloat" format="float" type="dimen">0.01</item>
+         black, issue #17). 0.025 keeps the slider safely above level 0 even
+         under Android 17's gamma brightness mapping and Extra Dim. -->
+    <item name="config_screenBrightnessSettingMinimumFloat" format="float" type="dimen">0.025</item>
     <!-- On-screen navigation (taskbar on this tablet). Without it Settings
          hides "Navigation mode" and no gesture hint is drawn, although
          gesture navigation works (XDA report, 07.11.). The hardware keys

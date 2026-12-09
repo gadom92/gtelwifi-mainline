@@ -10,31 +10,36 @@
 import /vendor/etc/init/hw/init.mainline.rc
 
 on early-init
-    # Bring-up: turn a stalled kernel into a panic, so pstore keeps a trace
-    # and the next boot copies it to /metadata/gtelwifi (a boot froze on
-    # 04.11. without a single message). Detectors from the kernel config.
-    write /proc/sys/kernel/softlockup_panic 1
-    write /proc/sys/kernel/hardlockup_panic 1
-    write /proc/sys/kernel/hung_task_panic 1
-    write /proc/sys/kernel/panic_on_rcu_stall 1
     # init.rc leaves the kernel without a modprobe; brcmfmac loads its vendor
     # part (brcmfmac-cyw) through request_module()
     write /proc/sys/kernel/modprobe /vendor/bin/gtelwifi-modprobe
 
 on init
-    # schedutil: 768 MHz when idle, up to the cpu_max_khz limit (1300 MHz)
-    # under load (user, 05.11.: battery when idle, full speed on use). The
-    # power HAL (libperfmgr, configs/power/powerhint.json) lifts the floor to
-    # 1300 MHz on touch and app launch. MPLL/DCDC switching under schedutil
-    # was soak-tested under Nura (tools/lab/soak.sh).
+    # schedutil: 768 MHz when idle, up to the cpu_max_khz limit (1300 MHz,
+    # or 1612 MHz via GtelwifiParts) under load. The power HAL (libperfmgr,
+    # configs/power/powerhint.json) lifts the floor on touch, launch and rendering.
     write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor schedutil
-    # RT tasks (SurfaceFlinger, composer, audio) would otherwise ask
-    # schedutil for the maximum on every wakeup (default 1024), as on Pixels
-    write /proc/sys/kernel/sched_util_clamp_min_rt_default 0
+    write /sys/devices/system/cpu/cpufreq/policy0/schedutil/up_rate_limit_us 500
+    write /sys/devices/system/cpu/cpufreq/policy0/schedutil/down_rate_limit_us 20000
+    # Light RT clamp (128 instead of default 1024) keeps SurfaceFlinger/audio
+    # responsive without pinning the cluster at max frequency when idle
+    write /proc/sys/kernel/sched_util_clamp_min_rt_default 128
     # GtelwifiParts (system user) switches the limit between 1300 and
     # 1612 MHz (Settings > System > Tablet settings) and restores it at boot
     chown system system /sys/module/sc7730/parameters/cpu_max_khz
     chmod 0664 /sys/module/sc7730/parameters/cpu_max_khz
+
+    # Consistent (non-cached) CMA scanout mappings for both drmfb-composer and
+    # overlay paths: avoids 4 MiB CPU cache cleans on every frame and prevents
+    # stale CPU cache lines from overwriting Mali-400 GPU output.
+    write /sys/module/sprd_dispc/parameters/cached_buffers N
+
+    # VM & ZRAM tuning for 1.5 GB RAM + slow eMMC
+    write /proc/sys/vm/page-cluster 0
+    write /proc/sys/vm/swappiness 100
+    write /proc/sys/vm/dirty_background_ratio 5
+    write /proc/sys/vm/dirty_ratio 15
+    write /proc/sys/vm/vfs_cache_pressure 100
 
 on fs
     mkdir /mnt/vendor/efs 0700 root system
@@ -42,12 +47,6 @@ on fs
     # gtelwifi-crypt.sh); vendor.gtelwifi.fstab defaults to gtelwifi
     exec u:r:su:s0 root root -- /system/bin/sh /vendor/bin/gtelwifi-crypt.sh
     mount_all /vendor/etc/fstab.${vendor.gtelwifi.fstab} --early
-
-on post-fs
-    # Bring-up: kernel log and logcat of the last two boots on /metadata,
-    # readable from the rescue system (vendor/bin/gtelwifi-bootlog.sh). The
-    # su domain exists in userdebug only; drop this with the bring-up.
-    exec_background u:r:su:s0 root root -- /system/bin/sh /vendor/bin/gtelwifi-bootlog.sh
 
 on late-fs
     mount_all /vendor/etc/fstab.${vendor.gtelwifi.fstab} --late
@@ -106,6 +105,13 @@ on property:init.svc.console=running
     stop console
 
 on boot
+    # eMMC I/O tuning: prioritize foreground reads over background writes
+    write /sys/block/mmcblk0/queue/scheduler mq-deadline
+    write /sys/block/mmcblk0/queue/read_ahead_kb 128
+    write /sys/block/mmcblk0/queue/nr_requests 64
+    write /sys/block/mmcblk0/queue/add_random 0
+    write /sys/block/mmcblk0/queue/iostats 0
+
     # GPS port and power switch for glgps (UART3, regulator output of the
     # TCXO supply and GPS_PWR_EN, kernel patch 0101)
     chown gps system /dev/ttyS3
@@ -124,6 +130,12 @@ on boot
     # /vendor/firmware/s5k4ecgx (af-normal.bin, af-macro.bin).
     write /sys/module/s5k4ecgx/parameters/preview_af_ms 1500
 
+# Optional bring-up boot logger: disabled by default because continuous kmsg/
+# logcat writes to /metadata and periodic sync() cause UI stutters and eMMC
+# wear. Enable with "setprop persist.vendor.gtelwifi.bootlog 1" if debugging.
+on property:persist.vendor.gtelwifi.bootlog=1
+    exec_background u:r:su:s0 root root -- /system/bin/sh /vendor/bin/gtelwifi-bootlog.sh
+
 # Broadcom glgps (stock gpsd), only when its blobs are on the device. Runs
 # from /data, so it needs an explicit domain (su exists in userdebug only).
 service vendor.gpsd /data/vendor/gps/blobs/gpsd -c /data/vendor/gps/blobs/gps.xml
@@ -135,16 +147,3 @@ service vendor.gpsd /data/vendor/gps/blobs/gpsd -c /data/vendor/gps/blobs/gps.xm
 
 on property:vendor.gtelwifi.gps=1 && property:sys.boot_completed=1
     start vendor.gpsd
-
-# Bring-up diagnostics for the USB gadget (issue #2, MTP): one kernel log
-# line per function switch of UsbDeviceManager/the gadget HAL, with the
-# gadget state at that moment. Drop with the bring-up.
-# (No unset property in the first line: init drops the whole write then.)
-on property:sys.usb.config=*
-    write /dev/kmsg "gtelwifi-usb: sys.usb.config=${sys.usb.config} configfs=${sys.usb.configfs}"
-
-on property:sys.usb.ffs.ready=*
-    write /dev/kmsg "gtelwifi-usb: sys.usb.ffs.ready=${sys.usb.ffs.ready} config=${sys.usb.config}"
-
-on property:sys.usb.state=*
-    write /dev/kmsg "gtelwifi-usb: sys.usb.state=${sys.usb.state}"

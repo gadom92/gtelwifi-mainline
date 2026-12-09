@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+     Honest codec performance rates for SC7730 (4x Cortex-A7, Mali-400 MP2,
+     800x1280 panel, VSP hardware decoder for AVC/VP8/MPEG4/H263).
+
+     YouTube / ExoPlayer queries MediaCodec performance points to choose
+     between AV1, VP9, VP8 and H.264 streams. Without this file, Android's
+     software AV1/VP9 decoders advertise high rates that overload the
+     Cortex-A7 and cause severe frame drops or playback stalls. Reporting
+     realistic low rates for SW AV1/VP9/HEVC steers YouTube to smooth 720p
+     H.264/VP8 (decoded on the SC7730 VSP when proprietary blobs are present).
+-->
+<MediaCodecs>
+    <Decoders>
+        <!-- Hardware SC7730 VSP decoders (when TARGET_GTELWIFI_VSP=true) -->
+        <MediaCodec name="c2.sprd.avc.decoder" type="video/avc" update="true">
+            <Limit name="measured-frame-rate-320x240" range="120-240" />
+            <Limit name="measured-frame-rate-720x480" range="60-120" />
+            <Limit name="measured-frame-rate-1280x720" range="30-60" />
+            <Limit name="measured-frame-rate-1920x1080" range="12-20" />
+        </MediaCodec>
+        <MediaCodec name="c2.sprd.vp8.decoder" type="video/x-vnd.on2.vp8" update="true">
+            <Limit name="measured-frame-rate-320x180" range="120-240" />
+            <Limit name="measured-frame-rate-640x360" range="60-120" />
+            <Limit name="measured-frame-rate-1280x720" range="30-60" />
+            <Limit name="measured-frame-rate-1920x1080" range="12-20" />
+        </MediaCodec>
+        <MediaCodec name="c2.sprd.mpeg4.decoder" type="video/mp4v-es" update="true">
+            <Limit name="measured-frame-rate-176x144" range="120-240" />
+            <Limit name="measured-frame-rate-720x480" range="60-120" />
+            <Limit name="measured-frame-rate-1280x720" range="30-60" />
+        </MediaCodec>
+        <MediaCodec name="c2.sprd.h263.decoder" type="video/3gpp" update="true">
+            <Limit name="measured-frame-rate-176x144" range="120-240" />
+            <Limit name="measured-frame-rate-352x288" range="60-120" />
+        </MediaCodec>
+
+        <!-- Software decoders: keep AV1/VP9/HEVC from starving 4x Cortex-A7 -->
+        <MediaCodec name="c2.android.av1.decoder" type="video/av01" update="true">
+            <Limit name="measured-frame-rate-352x288" range="15-24" />
+            <Limit name="measured-frame-rate-640x360" range="8-15" />
+            <Limit name="measured-frame-rate-1280x720" range="2-6" />
+            <Limit name="measured-frame-rate-1920x1080" range="1-2" />
+        </MediaCodec>
+        <MediaCodec name="c2.android.av1-dav1d.decoder" type="video/av01" update="true">
+            <Limit name="measured-frame-rate-352x288" range="18-30" />
+            <Limit name="measured-frame-rate-640x360" range="10-18" />
+            <Limit name="measured-frame-rate-1280x720" range="3-8" />
+            <Limit name="measured-frame-rate-1920x1080" range="1-3" />
+        </MediaCodec>
+        <MediaCodec name="c2.android.vp9.decoder" type="video/x-vnd.on2.vp9" update="true">
+            <Limit name="measured-frame-rate-320x180" range="30-60" />
+            <Limit name="measured-frame-rate-640x360" range="24-35" />
+            <Limit name="measured-frame-rate-1280x720" range="8-15" />
+            <Limit name="measured-frame-rate-1920x1080" range="2-5" />
+        </MediaCodec>
+        <MediaCodec name="c2.android.hevc.decoder" type="video/hevc" update="true">
+            <Limit name="measured-frame-rate-352x288" range="30-60" />
+            <Limit name="measured-frame-rate-640x360" range="20-30" />
+            <Limit name="measured-frame-rate-1280x720" range="8-15" />
+            <Limit name="measured-frame-rate-1920x1080" range="2-5" />
+        </MediaCodec>
+        <MediaCodec name="c2.android.avc.decoder" type="video/avc" update="true">
+            <Limit name="measured-frame-rate-320x240" range="60-120" />
+            <Limit name="measured-frame-rate-720x480" range="30-60" />
+            <Limit name="measured-frame-rate-1280x720" range="24-35" />
+            <Limit name="measured-frame-rate-1920x1080" range="6-12" />
+        </MediaCodec>
+        <MediaCodec name="c2.android.vp8.decoder" type="video/x-vnd.on2.vp8" update="true">
+            <Limit name="measured-frame-rate-320x180" range="60-120" />
+            <Limit name="measured-frame-rate-640x360" range="30-60" />
+            <Limit name="measured-frame-rate-1280x720" range="24-35" />
+            <Limit name="measured-frame-rate-1920x1080" range="6-12" />
+        </MediaCodec>
+    </Decoders>
+</MediaCodecs>

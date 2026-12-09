@@ -16,25 +16,16 @@ for f in /sys/fs/pstore/*; do
 	[ -f "$f" ] && cp "$f" "$d/pstore.0.$(basename "$f")"
 done
 cat /dev/kmsg | head -c 8388608 > $d/kmsg.0 &
-# A hang freezes writeback with it: without this the files ended up to
-# 30 s (dirty_expire) before the last thing that happened. The heartbeat
-# tells a stalled userspace (beats go on) from a stalled kernel (they stop).
-# sync() writes out every file system, /data included. Once a second it
-# competes with dex2oat, PackageManager and the first-boot writes on the
-# slow eMMC: every 5th beat while booting, every 15th afterwards
-# (sys.boot_completed is looked at every 5th beat only, no fork per second).
-(n=0; boot=0
-while :; do
-	sleep 1
+# Heartbeat only until boot completes, so even when opt-in boot logging is
+# enabled it never wakes the CPU every second or stalls eMMC with global sync().
+(n=0
+while [ $n -lt 300 ]; do
+	sleep 5
+	n=$((n + 5))
 	echo "<6>gtelwifi-bootlog: alive $(cut -d' ' -f1 /proc/uptime)" > /dev/kmsg
-	n=$((n + 1))
-	if [ $((n % 5)) -eq 0 ] && [ $boot -eq 0 ] && [ "$(/system/bin/getprop sys.boot_completed)" = 1 ]; then
-		boot=1
-	fi
-	step=15
-	[ $boot -eq 0 ] && step=5
-	[ $((n % step)) -eq 0 ] && sync
-done) &
+	[ "$(/system/bin/getprop sys.boot_completed)" = 1 ] && break
+done
+sync) &
 # Display/boot state some time after boot_completed (issue #9: SM-T561 shows
 # the boot animation, then stays black). Tells "Android runs but the panel is
 # dark" (screencap shows the UI, wakefulness, backlight, DRM state) from

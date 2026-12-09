@@ -1,11 +1,13 @@
 #!/bin/bash
-# Build helper on the build host: environment, lunch, then m with the given
-# targets (e.g. "nothing" for the Soong/Kati analysis only, or "bacon").
-# Usage (on the Ryzen): /mnt/datengrab/lineage/build.sh nothing
-set -e
-export GIT_CONFIG_GLOBAL=/mnt/datengrab/lineage/.gitconfig.lineage
+# Build helper: environment, lunch, then m with the given targets.
+# Usage (WSL2 / Linux):
+#   DEVICE=gtel3g LINEAGE_DIR=~/lineage ./build.sh bacon
+#   DEVICE=gtelwifi LINEAGE_DIR=~/lineage ./build.sh nothing
+set -euo pipefail
+LINEAGE_DIR=${LINEAGE_DIR:-$PWD}
+DEVICE=${DEVICE:-gtel3g}
 ulimit -n 65536
-cd /mnt/datengrab/lineage
+cd "$LINEAGE_DIR"
 source build/envsetup.sh
-lunch lineage_gtelwifi-cp2a-userdebug
+lunch "lineage_${DEVICE}-cp2a-userdebug"
 m "$@"

@@ -6,8 +6,13 @@
 # rebuilt from the kernel.org tarball + patch series only if the series changed.
 set -euo pipefail
 SRC=$1 KVER=$2 KSHA512=$3
-STAGE=$SRC/stage BR=lineage-24.0
-export GIT_CONFIG_GLOBAL=${GIT_CONFIG_GLOBAL:-/mnt/datengrab/lineage/.gitconfig.lineage}
+REPO_ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+STAGE=${STAGE:-$SRC/stage}
+BR=lineage-24.0
+if [ -n "${GIT_CONFIG_GLOBAL:-}" ]; then
+	export GIT_CONFIG_GLOBAL
+fi
+mkdir -p "$SRC"
 work=$(mktemp -d -p "$SRC"); trap 'rm -rf "$work"' EXIT
 
 bare() {
@@ -15,22 +20,38 @@ bare() {
 	echo "$SRC/$1.git"
 }
 
-# Device tree
-dev=$(bare android_device_samsung_gtelwifi)
-git clone -q "$dev" "$work/device" 2>/dev/null || git init -q -b $BR "$work/device"
-git -C "$work/device" checkout -q -B $BR
-rsync -a --delete --exclude .git "$STAGE/device/" "$work/device/"
-git -C "$work/device" add -A
-if git -C "$work/device" diff --cached --quiet && git -C "$work/device" rev-parse -q --verify HEAD >/dev/null; then
-	echo "device: unchanged"
-else
-	git -C "$work/device" commit -q -m "gtelwifi: device tree for lineage-24.0 (draft)"
-	git -C "$work/device" push -q "$dev" HEAD:refs/heads/$BR
+sync_device() {
+	local name=$1 srcdir=$2
+	local dev
+	dev=$(bare "$name")
+	git clone -q "$dev" "$work/$name" 2>/dev/null || git init -q -b $BR "$work/$name"
+	git -C "$work/$name" checkout -q -B $BR
+	rsync -a --delete --exclude .git "$srcdir/" "$work/$name/"
+	git -C "$work/$name" add -A
+	if git -C "$work/$name" diff --cached --quiet && git -C "$work/$name" rev-parse -q --verify HEAD >/dev/null; then
+		echo "$name: unchanged"
+	else
+		git -C "$work/$name" commit -q -m "$name: device tree for lineage-24.0"
+		git -C "$work/$name" push -q "$dev" HEAD:refs/heads/$BR
+	fi
+	echo "$name: $(git -C "$dev" log -1 --format='%h %s' $BR)"
+}
+
+# Device trees (gtelwifi + gtel3g for SM-T561)
+DEV_GTELWIFI=$STAGE/device
+[ -d "$DEV_GTELWIFI" ] || DEV_GTELWIFI=$REPO_ROOT/lineageos/device/samsung/gtelwifi
+DEV_GTEL3G=$STAGE/gtel3g
+[ -d "$DEV_GTEL3G" ] || DEV_GTEL3G=$REPO_ROOT/lineageos/device/samsung/gtel3g
+PATCH_DIR=$STAGE/patches
+[ -d "$PATCH_DIR" ] || PATCH_DIR=$REPO_ROOT/patches
+
+sync_device android_device_samsung_gtelwifi "$DEV_GTELWIFI"
+if [ -d "$DEV_GTEL3G" ]; then
+	sync_device android_device_samsung_gtel3g "$DEV_GTEL3G"
 fi
-echo "device: $(git -C "$dev" log -1 --format='%h %s' $BR)"
 
 # Kernel
-kernel_patches=("$STAGE"/patches/*.patch)
+kernel_patches=("$PATCH_DIR"/*.patch)
 if [ -f "$STAGE/kernel-followups/series" ]; then
 	while IFS= read -r patch; do
 		case "$patch" in ''|'#'*) continue ;; esac

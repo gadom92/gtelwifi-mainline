@@ -12,6 +12,7 @@
   <remote name="gtelwifi" fetch="file:///path/to/gtelwifi-src" />
 
   <project path="device/samsung/gtelwifi" name="android_device_samsung_gtelwifi" remote="gtelwifi" revision="lineage-24.0" />
+  <project path="device/samsung/gtel3g" name="android_device_samsung_gtel3g" remote="gtelwifi" revision="lineage-24.0" />
   <project path="kernel/samsung/gtelwifi" name="android_kernel_samsung_gtelwifi" remote="gtelwifi" revision="lineage-24.0" clone-depth="1" />
 
   <project path="device/mainline/common" name="LineageOS/android_device_mainline_common" />

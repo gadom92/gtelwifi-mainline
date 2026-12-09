@@ -34,6 +34,11 @@ on init
     # stale CPU cache lines from overwriting Mali-400 GPU output.
     write /sys/module/sprd_dispc/parameters/cached_buffers N
 
+    # UDC of the dwc2 (usb@20200000): set in on init (before post-fs-data loads
+    # persist.sys.usb.config) so cold-boot ADB/MTP binds immediately without
+    # requiring the user to toggle USB debugging off and on.
+    setprop sys.usb.controller 20200000.usb
+
     # VM & ZRAM tuning for 1.5 GB RAM + slow eMMC
     write /proc/sys/vm/page-cluster 0
     write /proc/sys/vm/swappiness 100
@@ -77,11 +82,6 @@ on post-fs-data
     exec u:r:su:s0 root root -- /vendor/bin/sh -c "[ -f /vendor/lib/gpsblobs/gpsd ] || exit 0; /system/bin/cp /vendor/lib/gpsblobs/gpsd /vendor/lib/gpsblobs/libsprd_agps_agent.so /vendor/lib/gpsblobs/gps.xml /vendor/lib/libgpsd_shim.so /data/vendor/gps/blobs/ && /system/bin/chmod 0755 /data/vendor/gps/blobs/gpsd && /system/bin/chmod 0644 /data/vendor/gps/blobs/libsprd_agps_agent.so /data/vendor/gps/blobs/gps.xml /data/vendor/gps/blobs/libgpsd_shim.so && /system/bin/setprop vendor.gtelwifi.gps 1"
 
 on early-boot
-    # UDC of the dwc2 (usb@20200000). mainline/common's USB gadget HAL and
-    # init.usb.configfs.rc bind the gadget to ${sys.usb.controller} but leave
-    # it to the device; without it adb never came up (boots of 04.11.).
-    setprop sys.usb.controller 20200000.usb
-
     # Rear camera stills up to 2576x1932 (kernel patch 0104), before the
     # camera provider reads the sizes in class hal. The libcamera HAL
     # scales the preview from the still stream (external_libcamera 0009).

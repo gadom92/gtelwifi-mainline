@@ -329,6 +329,7 @@ apt-get update
 apt-get install -y --no-install-recommends \
   systemd-sysv systemd-timesyncd libpam-systemd udev dbus dbus-user-session \
   polkitd sudo locales ca-certificates fonts-dejavu-core fonts-noto-color-emoji \
+  libcap2-bin kbd \
   iproute2 iputils-ping rfkill network-manager bluez openssh-server \
   phosh-core squeekboard phoc phosh-plugins gnome-control-center \
   switcheroo-control xdg-desktop-portal-gtk gvfs-backends udisks2 \
@@ -372,6 +373,15 @@ echo 'root:$TAB_PASS' | chpasswd
 
 # Samsung sboot passes init=/init on its cmdline; symlink to systemd
 ln -sf /sbin/init /init
+
+# Ensure phosh.service launches phosh-session reliably with the chosen locale
+mkdir -p /etc/systemd/system/phosh.service.d
+cat > /etc/systemd/system/phosh.service.d/override.conf <<'OEOF'
+[Service]
+Environment=LANG=$TAB_LOCALE
+ExecStart=
+ExecStart=/usr/bin/phosh-session
+OEOF
 
 # Enable services
 systemctl enable NetworkManager bluetooth ssh systemd-timesyncd zramswap \

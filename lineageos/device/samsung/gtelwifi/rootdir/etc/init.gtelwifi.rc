@@ -57,6 +57,10 @@ on late-fs
     mount_all /vendor/etc/fstab.${vendor.gtelwifi.fstab} --late
 
 on post-fs-data
+    # Magisk's find_boot_image() looks for /dev/block/by-name/boot (or lowercase
+    # kernel), whereas Samsung GPT names the boot partition uppercase KERNEL.
+    symlink /dev/block/by-name/KERNEL /dev/block/by-name/boot
+
     # Bring-up: "Rooted debugging" on, as Settings -> System -> Developer
     # options would store it through adbroot_service, so "adb root" works
     # while the display shows nothing and KERNEL can be written from

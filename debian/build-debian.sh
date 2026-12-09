@@ -135,6 +135,7 @@ sudo cp -f "$FW_SRC/firmware/brcm/brcmfmac43430-sdio.clm_blob" "$ROOTFS/lib/firm
 sudo cp -f "$FW_SRC/firmware/brcm/BCM43430A1.hcd" "$ROOTFS/lib/firmware/brcm/"
 sudo cp -f "$FW_SRC/configs/wifi/nvram_net.txt" "$ROOTFS/lib/firmware/brcm/brcmfmac43430-sdio.samsung,gtel3g.txt"
 sudo cp -f "$FW_SRC/configs/wifi/nvram_net.txt" "$ROOTFS/lib/firmware/brcm/brcmfmac43430-sdio.samsung,gtelwifi.txt"
+sudo cp -f "$FW_SRC/configs/wifi/nvram_net.txt" "$ROOTFS/lib/firmware/brcm/brcmfmac43430-sdio.txt"
 
 # Optional: extract rear (5 MP AF) & front camera sensor tables from stock firmware
 if [ -n "$STOCK_ARCHIVE" ]; then
@@ -330,12 +331,13 @@ apt-get install -y --no-install-recommends \
   systemd-sysv systemd-timesyncd libpam-systemd udev dbus dbus-user-session \
   polkitd sudo locales ca-certificates fonts-dejavu-core fonts-noto-color-emoji \
   libcap2-bin kbd \
-  iproute2 iputils-ping rfkill network-manager bluez openssh-server \
+  iproute2 iputils-ping rfkill network-manager wpasupplicant wireless-regdb bluez openssh-server \
   phosh-core squeekboard phoc phosh-plugins gnome-control-center \
   switcheroo-control xdg-desktop-portal-gtk gvfs-backends udisks2 \
   dosfstools exfatprogs \
   libgl1-mesa-dri libegl-mesa0 libgles2 mesa-utils \
   pipewire pipewire-pulse pipewire-alsa wireplumber libspa-0.2-bluetooth \
+  libspa-0.2-libcamera gstreamer1.0-pipewire \
   alsa-ucm-conf alsa-utils \
   iio-sensor-proxy power-profiles-daemon upower \
   libcamera-tools gstreamer1.0-libcamera gstreamer1.0-libav \
@@ -374,13 +376,16 @@ echo 'root:$TAB_PASS' | chpasswd
 # Samsung sboot passes init=/init on its cmdline; symlink to systemd
 ln -sf /sbin/init /init
 
-# Ensure phosh.service launches phosh-session reliably with the chosen locale
+# Ensure phosh.service launches phosh-session directly on tty1 with chosen locale
 mkdir -p /etc/systemd/system/phosh.service.d
 cat > /etc/systemd/system/phosh.service.d/override.conf <<'OEOF'
 [Service]
 Environment=LANG=$TAB_LOCALE
+TTYPath=/dev/tty1
+UtmpIdentifier=tty1
 ExecStart=
 ExecStart=/usr/bin/phosh-session
+ExecStartPost=
 OEOF
 
 # Enable services

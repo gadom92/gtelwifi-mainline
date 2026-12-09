@@ -370,6 +370,9 @@ fi
 echo '$TAB_USER:$TAB_PASS' | chpasswd
 echo 'root:$TAB_PASS' | chpasswd
 
+# Samsung sboot passes init=/init on its cmdline; symlink to systemd
+ln -sf /sbin/init /init
+
 # Enable services
 systemctl enable NetworkManager bluetooth ssh systemd-timesyncd zramswap \
   switcheroo-control samsung-gtelwifi-cpufreq-limit gtel3g-usb-net

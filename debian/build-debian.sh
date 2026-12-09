@@ -323,7 +323,8 @@ apt-get install -y --no-install-recommends \
   polkitd sudo locales ca-certificates fonts-dejavu-core fonts-noto-color-emoji \
   iproute2 iputils-ping rfkill network-manager bluez openssh-server \
   phosh-core squeekboard phoc phosh-plugins gnome-control-center \
-  switcheroo-control xdg-desktop-portal-gtk gvfs-backends \
+  switcheroo-control xdg-desktop-portal-gtk gvfs-backends udisks2 \
+  dosfstools exfatprogs \
   libgl1-mesa-dri libegl-mesa0 libgles2 mesa-utils \
   pipewire pipewire-pulse pipewire-alsa wireplumber libspa-0.2-bluetooth \
   alsa-ucm-conf alsa-utils \

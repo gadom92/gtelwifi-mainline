@@ -109,7 +109,9 @@ if [ -n "$STOCK_ARCHIVE" ]; then
 		trap cleanup_stock EXIT
 		case "$STOCK_ARCHIVE" in
 			*.zip)
-				unzip -o -j "$STOCK_ARCHIVE" "*.tar.md5" "*.tar" -d "$TMP_STOCK"
+				unzip -o -j "$STOCK_ARCHIVE" "AP_*.tar*" -d "$TMP_STOCK" \
+					|| unzip -o -j "$STOCK_ARCHIVE" "*.tar.md5" -d "$TMP_STOCK" \
+					|| unzip -o -j "$STOCK_ARCHIVE" "*.tar" -d "$TMP_STOCK"
 				TAR_IN=$(find "$TMP_STOCK" -maxdepth 1 \( -name "AP_*.tar*" -o -name "*.tar.md5" -o -name "*.tar" \) | head -n 1)
 				tar -xf "$TAR_IN" -C "$TMP_STOCK" system.img
 				;;

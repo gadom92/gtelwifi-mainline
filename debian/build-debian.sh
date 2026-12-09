@@ -79,12 +79,18 @@ fi
 echo "=== [2/5] Building optimized Linux $KVER kernel + modules + $DTB ==="
 mkdir -p "$KOUT"
 MAKE="make -C $KSRC ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- O=$KOUT"
-$MAKE allnoconfig
-"$KSRC/scripts/kconfig/merge_config.sh" -m -O "$KOUT" "$KOUT/.config" \
-	"$REPO_ROOT/buildkit/gtelwifi.config" \
-	"$REPO_ROOT/debian/gtel3g-debian.config"
-$MAKE olddefconfig
-$MAKE -j"$(nproc)" zImage dtbs modules
+CFG_STAMP=$(cat "$REPO_ROOT/buildkit/gtelwifi.config" "$REPO_ROOT/debian/gtel3g-debian.config" "$KSRC/.patch-stamp" | sha256sum | awk '{print $1}')
+if [ ! -f "$KOUT/.cfg-stamp" ] || [ "$(cat "$KOUT/.cfg-stamp")" != "$CFG_STAMP" ] || [ ! -f "$KOUT/arch/arm/boot/zImage" ]; then
+	$MAKE allnoconfig
+	"$KSRC/scripts/kconfig/merge_config.sh" -m -O "$KOUT" "$KOUT/.config" \
+		"$REPO_ROOT/buildkit/gtelwifi.config" \
+		"$REPO_ROOT/debian/gtel3g-debian.config"
+	$MAKE olddefconfig
+	$MAKE -j"$(nproc)" zImage dtbs modules
+	echo "$CFG_STAMP" > "$KOUT/.cfg-stamp"
+else
+	echo "  -> Kernel zImage, DTBs and modules already built and up to date"
+fi
 
 # Pack Android v0 boot.img with SPRD dt.img (all board revisions) and tiny empty ramdisk for sboot
 EMPTY_RD="$WORK_DIR/empty-ramdisk.cpio.gz"
@@ -144,7 +150,9 @@ if [ -n "$STOCK_ARCHIVE" ]; then
 		case "$STOCK_ARCHIVE" in
 			*.zip)
 				need unzip
-				unzip -o -j "$STOCK_ARCHIVE" "*.tar.md5" "*.tar" -d "$TMP_STOCK"
+				unzip -o -j "$STOCK_ARCHIVE" "AP_*.tar*" -d "$TMP_STOCK" \
+					|| unzip -o -j "$STOCK_ARCHIVE" "*.tar.md5" -d "$TMP_STOCK" \
+					|| unzip -o -j "$STOCK_ARCHIVE" "*.tar" -d "$TMP_STOCK"
 				TAR_IN=$(find "$TMP_STOCK" -maxdepth 1 \( -name "AP_*.tar*" -o -name "*.tar.md5" -o -name "*.tar" \) | head -n 1)
 				tar -xf "$TAR_IN" -C "$TMP_STOCK" system.img
 				;;

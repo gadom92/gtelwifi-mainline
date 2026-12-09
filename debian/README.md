@@ -13,19 +13,24 @@ Zoptymalizowany, lekki Linux (mainline **7.3.1** + patche `0001`–`0131` + Mesa
 ```bash
 sudo apt-get update
 sudo apt-get install -y \
-  bc bison build-essential cpio curl debootstrap flex \
-  gcc-arm-linux-gnueabihf git kmod libelf-dev libssl-dev \
-  python3 qemu-user-static rsync xz-utils
+  android-sdk-libsparse-utils bc bison build-essential cpio curl \
+  debootstrap flex gcc-arm-linux-gnueabihf git kmod libelf-dev \
+  libssl-dev python3 qemu-user-static rsync unzip xz-utils
 
 git clone -b gtel3g-optimize https://github.com/gadom92/gtelwifi-mainline.git ~/gtelwifi-mainline
-~/gtelwifi-mainline/debian/build-debian.sh
+
+# Z kamerami (podaj pobrany plik T561XXU0APL1*.zip lub *.tar.md5):
+~/gtelwifi-mainline/debian/build-debian.sh /mnt/c/Users/<Ty>/Downloads/T561XXU0APL1*.zip
+
+# Lub bez kamer (reszta sprzętu działa w 100% bez stocka):
+# ~/gtelwifi-mainline/debian/build-debian.sh
 ```
 
-*(Opcjonalnie dla OC CPU do 1612 MHz zamiast 1300 MHz: `CPU_MAX_KHZ=1612000 ~/gtelwifi-mainline/debian/build-debian.sh`.)*
+*(Opcjonalnie dla OC CPU do 1612 MHz zamiast 1300 MHz: dodaj `CPU_MAX_KHZ=1612000` przed komendą.)*
 
 Wynik znajdziesz w `~/gtel3g-debian-out/`:
 * `debian-gtel3g-boot.img` — jądro 7.3.1 + DTB dla wszystkich rewizji SM-T561 (0–11)
-* `debian-gtel3g-rootfs.tar.gz` — gotowy system Debian 13 `armhf` + Phosh
+* `debian-gtel3g-rootfs.tar.gz` — gotowy system Debian 13 `armhf` + Phosh (polski język, Mesa `lima`, PipeWire + Bluetooth A2DP, kamery z AF, Firefox + `mpv` dostrojone pod H.264 720p, ZRAM LZ4, `mq-deadline`)
 
 ---
 

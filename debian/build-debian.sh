@@ -1,28 +1,34 @@
 #!/bin/bash
-# Build a ready-to-flash Debian 13 (trixie, armhf) + Phosh Linux image and
-# optimized mainline 7.3.1 boot.img for Samsung Galaxy Tab E 9.6 3G (SM-T561,
+# Build a fully featured, optimized Debian 13 (trixie, armhf) + Phosh Linux
+# system and mainline 7.3.1 boot.img for Samsung Galaxy Tab E 9.6 3G (SM-T561,
 # gtel3g) booting directly from internal eMMC (PARTLABEL=userdata).
 #
-# Runs cleanly in Windows 11 WSL2 (Ubuntu 24.04) in ~10-15 min using ~5 GB disk.
+# Runs in Windows 11 WSL2 (Ubuntu 24.04) in ~10-15 min using ~5-6 GB disk.
 #
 # Usage:
-#   ./debian/build-debian.sh
+#   ./debian/build-debian.sh [/path/to/T561XXU0APL1.zip|tar.md5|/mnt/stock]
+#
+# Passing your stock Android 4.4 firmware archive (optional) also extracts the
+# rear (5 MP AF) and front camera register tables into /lib/firmware/.
 #
 # Optional env overrides:
-#   DTB=sc7730-samsung-gtel3g.dtb   (default: SM-T561; use sc7730-samsung-gtelwifi.dtb for SM-T560)
+#   DTB=sc7730-samsung-gtel3g.dtb   (default: SM-T561; SM-T560: sc7730-samsung-gtelwifi.dtb)
 #   DEBIAN_SUITE=trixie
 #   TAB_USER=tab
 #   TAB_PASS=1234
+#   TAB_LOCALE=pl_PL.UTF-8
 #   CPU_MAX_KHZ=1300000             (set 1612000 for overclocking)
 #   OUT_DIR=~/gtel3g-debian-out
 set -euo pipefail
 
 REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
+STOCK_ARCHIVE=${1:-}
 KVER=${KVER:-7.3.1}
 DTB=${DTB:-sc7730-samsung-gtel3g.dtb}
 DEBIAN_SUITE=${DEBIAN_SUITE:-trixie}
 TAB_USER=${TAB_USER:-tab}
 TAB_PASS=${TAB_PASS:-1234}
+TAB_LOCALE=${TAB_LOCALE:-pl_PL.UTF-8}
 CPU_MAX_KHZ=${CPU_MAX_KHZ:-1300000}
 WORK_DIR=${WORK_DIR:-$HOME/gtel3g-debian-work}
 OUT_DIR=${OUT_DIR:-$HOME/gtel3g-debian-out}
@@ -38,9 +44,9 @@ need() {
 		echo "Missing required tool: $1" >&2
 		echo "Install prerequisites:" >&2
 		echo "  sudo apt-get update && sudo apt-get install -y \\" >&2
-		echo "    bc bison build-essential cpio curl debootstrap flex \\" >&2
-		echo "    gcc-arm-linux-gnueabihf git kmod libelf-dev libssl-dev \\" >&2
-		echo "    python3 qemu-user-static rsync xz-utils" >&2
+		echo "    android-sdk-libsparse-utils bc bison build-essential cpio curl \\" >&2
+		echo "    debootstrap flex gcc-arm-linux-gnueabihf git kmod libelf-dev \\" >&2
+		echo "    libssl-dev python3 qemu-user-static rsync unzip xz-utils" >&2
 		exit 1
 	}
 }
@@ -51,7 +57,7 @@ done
 
 mkdir -p "$WORK_DIR" "$OUT_DIR"
 
-echo "=== [1/4] Preparing Linux $KVER + patches 0001-0131 ==="
+echo "=== [1/5] Preparing Linux $KVER + patches 0001-0131 ==="
 TARBALL="$WORK_DIR/linux-$KVER.tar.xz"
 if [ ! -f "$TARBALL" ]; then
 	curl -fL -o "$TARBALL" "https://cdn.kernel.org/pub/linux/kernel/v${KVER%%.*}.x/linux-$KVER.tar.xz"
@@ -70,7 +76,7 @@ else
 	echo "  -> Patched Linux $KVER tree already up to date"
 fi
 
-echo "=== [2/4] Building optimized Linux $KVER kernel + modules + $DTB ==="
+echo "=== [2/5] Building optimized Linux $KVER kernel + modules + $DTB ==="
 mkdir -p "$KOUT"
 MAKE="make -C $KSRC ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- O=$KOUT"
 $MAKE allnoconfig
@@ -80,7 +86,7 @@ $MAKE allnoconfig
 $MAKE olddefconfig
 $MAKE -j"$(nproc)" zImage dtbs modules
 
-# Pack Android v0 boot.img with SPRD dt.img (all board revisions) and a tiny empty ramdisk for sboot
+# Pack Android v0 boot.img with SPRD dt.img (all board revisions) and tiny empty ramdisk for sboot
 EMPTY_RD="$WORK_DIR/empty-ramdisk.cpio.gz"
 printf '' | cpio -H newc -o --quiet | gzip -9 > "$EMPTY_RD"
 python3 "$REPO_ROOT/lineageos/device/samsung/gtelwifi/tools/mkbootimg_sprd.py" \
@@ -94,15 +100,20 @@ python3 "$REPO_ROOT/lineageos/device/samsung/gtelwifi/tools/mkbootimg_sprd.py" \
 
 echo "  -> Built $OUT_DIR/debian-gtel3g-boot.img ($(stat -c%s "$OUT_DIR/debian-gtel3g-boot.img") bytes)"
 
-echo "=== [3/4] Building Debian $DEBIAN_SUITE (armhf) + Phosh rootfs (requires sudo) ==="
+echo "=== [3/5] Building Debian $DEBIAN_SUITE (armhf) + Phosh rootfs (requires sudo) ==="
 sudo rm -rf "$ROOTFS"
 sudo debootstrap --arch=armhf --foreign "$DEBIAN_SUITE" "$ROOTFS" http://deb.debian.org/debian
 sudo cp "$(command -v qemu-arm-static)" "$ROOTFS/usr/bin/"
 
+TMP_STOCK=""
 cleanup_mounts() {
 	for m in dev/pts dev proc sys; do
 		sudo umount -lf "$ROOTFS/$m" 2>/dev/null || true
 	done
+	if [ -n "$TMP_STOCK" ]; then
+		sudo umount -lf "$TMP_STOCK/mnt" 2>/dev/null || true
+		rm -rf "$TMP_STOCK"
+	fi
 }
 trap cleanup_mounts EXIT
 
@@ -118,6 +129,44 @@ sudo cp -f "$FW_SRC/firmware/brcm/brcmfmac43430-sdio.clm_blob" "$ROOTFS/lib/firm
 sudo cp -f "$FW_SRC/firmware/brcm/BCM43430A1.hcd" "$ROOTFS/lib/firmware/brcm/"
 sudo cp -f "$FW_SRC/configs/wifi/nvram_net.txt" "$ROOTFS/lib/firmware/brcm/brcmfmac43430-sdio.samsung,gtel3g.txt"
 sudo cp -f "$FW_SRC/configs/wifi/nvram_net.txt" "$ROOTFS/lib/firmware/brcm/brcmfmac43430-sdio.samsung,gtelwifi.txt"
+
+# Optional: extract rear (5 MP AF) & front camera sensor tables from stock firmware
+if [ -n "$STOCK_ARCHIVE" ]; then
+	echo "=== [3b/5] Extracting camera firmware tables from $STOCK_ARCHIVE ==="
+	CAM_SO=""
+	if [ -d "$STOCK_ARCHIVE" ]; then
+		for c in "$STOCK_ARCHIVE/lib/hw/camera.sc8830.so" "$STOCK_ARCHIVE/system/lib/hw/camera.sc8830.so"; do
+			[ -f "$c" ] && CAM_SO="$c" && break
+		done
+	elif [ -f "$STOCK_ARCHIVE" ]; then
+		need simg2img
+		TMP_STOCK=$(mktemp -d)
+		case "$STOCK_ARCHIVE" in
+			*.zip)
+				need unzip
+				unzip -o -j "$STOCK_ARCHIVE" "*.tar.md5" "*.tar" -d "$TMP_STOCK"
+				TAR_IN=$(find "$TMP_STOCK" -maxdepth 1 \( -name "AP_*.tar*" -o -name "*.tar.md5" -o -name "*.tar" \) | head -n 1)
+				tar -xf "$TAR_IN" -C "$TMP_STOCK" system.img
+				;;
+			*.tar|*.tar.md5)
+				tar -xf "$STOCK_ARCHIVE" -C "$TMP_STOCK" system.img
+				;;
+			*.img)
+				cp "$STOCK_ARCHIVE" "$TMP_STOCK/system.img"
+				;;
+		esac
+		simg2img "$TMP_STOCK/system.img" "$TMP_STOCK/system.raw"
+		mkdir -p "$TMP_STOCK/mnt"
+		sudo mount -o ro,loop "$TMP_STOCK/system.raw" "$TMP_STOCK/mnt"
+		[ -f "$TMP_STOCK/mnt/lib/hw/camera.sc8830.so" ] && CAM_SO="$TMP_STOCK/mnt/lib/hw/camera.sc8830.so"
+	fi
+	if [ -n "$CAM_SO" ]; then
+		sudo python3 "$REPO_ROOT/tools/camtables.py" --firmware "$CAM_SO" "$ROOTFS/lib/firmware" || \
+			echo "  [!] camtables.py failed on $CAM_SO (offsets match KTU84P.T560XXU0APL1); continuing without camera tables." >&2
+	else
+		echo "  [!] camera.sc8830.so not found in $STOCK_ARCHIVE; continuing without camera tables." >&2
+	fi
+fi
 
 # Copy hardware integration files from packages/device-samsung-gtelwifi
 sudo install -Dm644 "$PKG_DEV/drirc.conf" "$ROOTFS/usr/share/drirc.d/50-samsung-gtelwifi.conf"
@@ -136,13 +185,22 @@ sudo install -Dm644 "$PKG_DEV/samsung-gtelwifi-cpufreq-limit.service" "$ROOTFS/e
 sudo install -Dm644 "$PKG_DEV/samsung-gtelwifi-efs-mac@.service" "$ROOTFS/etc/systemd/system/samsung-gtelwifi-efs-mac@.service"
 sudo install -Dm644 "$PKG_DEV/samsung-gtelwifi-undim-on-exit.service" "$ROOTFS/etc/systemd/user/samsung-gtelwifi-undim-on-exit.service"
 
+# Tablet form-factor metadata for Phosh/GNOME
+cat <<'EOF' | sudo tee "$ROOTFS/etc/machine-info" >/dev/null
+CHASSIS=tablet
+PRETTY_HOSTNAME="Galaxy Tab E 9.6"
+EOF
+
 # CPU max frequency (1300000 default, or 1612000 for OC)
 sudo mkdir -p "$ROOTFS/etc/samsung-gtelwifi"
 printf 'CPU_MAX_KHZ=%s\n' "$CPU_MAX_KHZ" | sudo tee "$ROOTFS/etc/samsung-gtelwifi/cpufreq.conf" >/dev/null
 
-# Disable brcmfmac firmware supplicant (fixes 4-way WPA handshake on BCM43430A1)
+# Kernel module options:
+# - brcmfmac: disable firmware supplicant (fixes 4-way WPA handshake on BCM43430A1)
+# - s5k4ecgx: enable 5 MP stills + automatic autofocus 1.5 s after preview start
 sudo mkdir -p "$ROOTFS/etc/modprobe.d"
 echo 'options brcmfmac feature_disable=0x2000' | sudo tee "$ROOTFS/etc/modprobe.d/brcmfmac.conf" >/dev/null
+echo 'options s5k4ecgx still_modes=1 preview_af_ms=1500' | sudo tee "$ROOTFS/etc/modprobe.d/s5k4ecgx.conf" >/dev/null
 
 # eMMC mq-deadline & VM/ZRAM tuning for 1.5 GB RAM
 cat <<'EOF' | sudo tee "$ROOTFS/etc/udev/rules.d/60-gtel3g-emmc.rules" >/dev/null
@@ -156,7 +214,7 @@ vm.dirty_background_ratio = 5
 vm.dirty_ratio = 15
 EOF
 
-# USB NCM fallback network (10.55.0.1/24) so SSH always works over USB
+# USB NCM fallback network (10.55.0.1/24) with fixed host MAC so SSH always works over USB
 cat <<'EOF' | sudo tee "$ROOTFS/usr/local/sbin/gtel3g-usb-net.sh" >/dev/null
 #!/bin/sh
 set -e
@@ -173,6 +231,8 @@ echo "Galaxy Tab E Linux" > "$G/strings/0x409/product"
 mkdir -p "$G/configs/c.1/strings/0x409"
 echo "NCM" > "$G/configs/c.1/strings/0x409/configuration"
 mkdir -p "$G/functions/ncm.usb0"
+echo "02:00:00:73:56:02" > "$G/functions/ncm.usb0/host_addr"
+echo "02:00:00:73:56:01" > "$G/functions/ncm.usb0/dev_addr"
 ln -s "$G/functions/ncm.usb0" "$G/configs/c.1/"
 echo 20200000.usb > "$G/UDC"
 sleep 1
@@ -193,6 +253,42 @@ ExecStart=/usr/local/sbin/gtel3g-usb-net.sh
 
 [Install]
 WantedBy=multi-user.target
+EOF
+
+# Optional SM-T561 3G modem loader helper (run manually if you want /dev/stty_w0)
+cat <<'EOF' | sudo tee "$ROOTFS/usr/local/sbin/gtel3g-modem-load.sh" >/dev/null
+#!/bin/sh
+set -e
+[ -e /proc/cpw/start ] || { echo "No /proc/cpw (SPRD_CPROC)" >&2; exit 1; }
+dd if=/dev/disk/by-partlabel/MODEM of=/proc/cpw/modem bs=65536
+dd if=/dev/disk/by-partlabel/WDSP of=/proc/cpw/dsp bs=65536
+echo 1 > /proc/cpw/start
+echo "CP started: $(cat /proc/cpw/status)"
+EOF
+sudo chmod 0755 "$ROOTFS/usr/local/sbin/gtel3g-modem-load.sh"
+
+# Smooth 720p H.264 playback defaults for mpv & Firefox ESR (steer YouTube away from AV1/VP9)
+sudo mkdir -p "$ROOTFS/etc/mpv" "$ROOTFS/etc/firefox-esr"
+cat <<'EOF' | sudo tee "$ROOTFS/etc/mpv/mpv.conf" >/dev/null
+vo=gpu
+gpu-api=opengl
+gpu-context=wayland
+hwdec=no
+vd-lavc-threads=4
+vd-lavc-fast=yes
+vd-lavc-skiploopfilter=nonref
+profile=fast
+ytdl-format=bestvideo[height<=720][fps<=30][vcodec^=avc1]+bestaudio/best[height<=720]
+EOF
+
+cat <<'EOF' | sudo tee "$ROOTFS/etc/firefox-esr/gtel3g.js" >/dev/null
+// Steer YouTube in Firefox to H.264 instead of heavy software AV1/VP9 on Cortex-A7
+pref("media.av1.enabled", false);
+pref("media.mediasource.vp9.enabled", false);
+pref("media.hardware-video-decoding.enabled", false);
+// Keep memory footprint lean on 1.5 GB RAM
+pref("dom.ipc.processCount", 2);
+pref("browser.cache.memory.capacity", 32768);
 EOF
 
 # Configure apt sources, hostname, fstab, packages and user inside chroot
@@ -218,19 +314,31 @@ sudo mount --bind /dev/pts "$ROOTFS/dev/pts"
 sudo mount --bind /proc "$ROOTFS/proc"
 sudo mount --bind /sys "$ROOTFS/sys"
 
+echo "=== [4/5] Installing Phosh, PipeWire+BT, Mesa lima, camera & apps inside chroot ==="
 sudo chroot "$ROOTFS" /bin/bash -euo pipefail -c "
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
   systemd-sysv systemd-timesyncd libpam-systemd udev dbus dbus-user-session \
-  polkitd sudo locales ca-certificates fonts-dejavu-core \
+  polkitd sudo locales ca-certificates fonts-dejavu-core fonts-noto-color-emoji \
   iproute2 iputils-ping rfkill network-manager bluez openssh-server \
   phosh-core squeekboard phoc phosh-plugins gnome-control-center \
-  xdg-desktop-portal-gtk \
+  switcheroo-control xdg-desktop-portal-gtk gvfs-backends \
   libgl1-mesa-dri libegl-mesa0 libgles2 mesa-utils \
-  pipewire pipewire-pulse wireplumber alsa-ucm-conf alsa-utils \
+  pipewire pipewire-pulse pipewire-alsa wireplumber libspa-0.2-bluetooth \
+  alsa-ucm-conf alsa-utils \
   iio-sensor-proxy power-profiles-daemon upower \
+  libcamera-tools gstreamer1.0-libcamera gstreamer1.0-libav \
+  gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-gl v4l-utils \
   zram-tools firefox-esr mpv yt-dlp gnome-console nautilus evince loupe
+
+# Optional GNOME Camera app (if present in trixie armhf)
+apt-get install -y --no-install-recommends snapshot 2>/dev/null || true
+
+# Locales (Polish + English)
+sed -i 's/^# *en_US.UTF-8/en_US.UTF-8/; s/^# *pl_PL.UTF-8/pl_PL.UTF-8/' /etc/locale.gen
+locale-gen
+update-locale LANG=$TAB_LOCALE
 
 # 9.6-inch 800x1280 panel (~157 ppi): native scale 1.0 looks crisp and fits well
 mkdir -p /etc/phosh
@@ -253,12 +361,13 @@ fi
 echo '$TAB_USER:$TAB_PASS' | chpasswd
 echo 'root:$TAB_PASS' | chpasswd
 
-# Enable services (handle phosh unit name across trixie variants)
+# Enable services
 systemctl enable NetworkManager bluetooth ssh systemd-timesyncd zramswap \
-  samsung-gtelwifi-cpufreq-limit gtel3g-usb-net
+  switcheroo-control samsung-gtelwifi-cpufreq-limit gtel3g-usb-net
 systemctl enable phosh 2>/dev/null || true
+systemctl --global enable samsung-gtelwifi-undim-on-exit.service 2>/dev/null || true
 
-# Ensure GPU, audio, accelerometer, and Wi-Fi/BT modules load at boot
+# Ensure GPU, audio, accelerometer, cameras, and Wi-Fi/BT modules load at boot
 cat > /etc/modules-load.d/gtel3g.conf <<'MEOF'
 lima
 brcmfmac
@@ -267,6 +376,9 @@ snd-soc-sc2723
 snd-soc-sprd-vbc-sc7730
 snd-soc-simple-card
 st_accel_i2c
+sc7730_dcam
+s5k4ecgx
+sr200pc20m
 MEOF
 
 apt-get clean
@@ -277,7 +389,7 @@ cleanup_mounts
 trap - EXIT
 sudo rm -f "$ROOTFS/usr/bin/qemu-arm-static"
 
-echo "=== [4/4] Packing rootfs tarball ==="
+echo "=== [5/5] Packing rootfs tarball ==="
 sudo tar --numeric-owner -czpf "$OUT_DIR/debian-gtel3g-rootfs.tar.gz" -C "$ROOTFS" .
 sudo chown "$(id -u):$(id -g)" "$OUT_DIR/debian-gtel3g-rootfs.tar.gz"
 

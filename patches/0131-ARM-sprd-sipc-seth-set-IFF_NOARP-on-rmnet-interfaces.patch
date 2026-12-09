@@ -1,0 +1,28 @@
+From c6cf332dcf5f153a48af9fa2c56fc564d91a7fe3 Mon Sep 17 00:00:00 2001
+From: gadom92 <48483536+gadom92@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 18:03:15 +0000
+Subject: [PATCH 131/131] ARM: sprd: sipc: seth: set IFF_NOARP on rmnet
+ interfaces
+
+The SC7730 modem CP does not answer ARP on rmnet0-2. Mark the net_device
+IFF_NOARP at probe time instead of relying solely on the radio HAL to
+toggle it from userspace.
+---
+ arch/arm/mach-sprd/sipc/seth.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/arch/arm/mach-sprd/sipc/seth.c b/arch/arm/mach-sprd/sipc/seth.c
+index 307351c..f72ea11 100755
+--- a/arch/arm/mach-sprd/sipc/seth.c
++++ b/arch/arm/mach-sprd/sipc/seth.c
+@@ -459,6 +459,7 @@ static int  seth_probe(struct platform_device *pdev)
+ 	seth->stopped = 0;
+ 
+ 	netdev->netdev_ops = &seth_ops;
++	netdev->flags |= IFF_NOARP;
+ 	netdev->watchdog_timeo = 1*HZ;
+ 	netdev->irq = 0;
+ 
+-- 
+2.56.1
+

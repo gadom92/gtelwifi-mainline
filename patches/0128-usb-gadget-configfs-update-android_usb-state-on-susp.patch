@@ -1,0 +1,38 @@
+From 80eb13a7bf177c59994ffadd3b9e714636fa1a86 Mon Sep 17 00:00:00 2001
+From: gadom92 <48483536+gadom92@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 18:03:15 +0000
+Subject: [PATCH 128/131] usb: gadget: configfs: update android_usb state on
+ suspend and resume
+
+On SC7730 DWC2, unplugging a USB cable fires a bus suspend interrupt
+rather than a full VBUS-sense disconnect, leaving /sys/class/android_usb/android0/state
+stuck at CONFIGURED and Android's USB notification active until userspace
+rebinds the gadget. Update android_usb on suspend (DISCONNECTED) and resume
+(CONNECTED/CONFIGURED), matching the Android Common Kernel.
+---
+ drivers/usb/gadget/configfs.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/usb/gadget/configfs.c b/drivers/usb/gadget/configfs.c
+index 8f7be9a..a5e3a8c 100644
+--- a/drivers/usb/gadget/configfs.c
++++ b/drivers/usb/gadget/configfs.c
+@@ -2050,6 +2050,7 @@ static void configfs_composite_suspend(struct usb_gadget *gadget)
+ 
+ 	composite_suspend(gadget);
+ 	spin_unlock_irqrestore(&gi->spinlock, flags);
++	android_usb_update(gi, false);
+ }
+ 
+ static void configfs_composite_resume(struct usb_gadget *gadget)
+@@ -2072,6 +2073,7 @@ static void configfs_composite_resume(struct usb_gadget *gadget)
+ 
+ 	composite_resume(gadget);
+ 	spin_unlock_irqrestore(&gi->spinlock, flags);
++	android_usb_update(gi, true);
+ }
+ 
+ static const struct usb_gadget_driver configfs_driver_template = {
+-- 
+2.56.1
+

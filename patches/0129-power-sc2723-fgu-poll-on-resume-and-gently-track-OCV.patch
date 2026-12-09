@@ -1,0 +1,120 @@
+From 7e694edc0c0cbc7c1533a1b7ae6eb8cdb2b3acd9 Mon Sep 17 00:00:00 2001
+From: gadom92 <48483536+gadom92@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 18:03:15 +0000
+Subject: [PATCH 129/131] power: sc2723-fgu: poll on resume and gently track
+ OCV drift on aged cells
+
+1. Schedule an immediate FGU poll on system resume so battery percentage
+   updates right away after long suspend intervals.
+2. When discharging under moderate load and the coulomb counter stays well
+   above the OCV estimate (typical on aged batteries with less than the
+   nominal 5000 mAh capacity), gently walk the anchor downward toward OCV
+   so Android receives low-battery warnings instead of cutting off at ~30%.
+---
+ arch/arm/mach-sprd/sc2723-fgu.c | 38 ++++++++++++++++++++++++++++-----
+ 1 file changed, 33 insertions(+), 5 deletions(-)
+
+diff --git a/arch/arm/mach-sprd/sc2723-fgu.c b/arch/arm/mach-sprd/sc2723-fgu.c
+index e07986e..c245079 100644
+--- a/arch/arm/mach-sprd/sc2723-fgu.c
++++ b/arch/arm/mach-sprd/sc2723-fgu.c
+@@ -33,6 +33,7 @@
+ #include <linux/mod_devicetable.h>
+ #include <linux/moduleparam.h>
+ #include <linux/platform_device.h>
++#include <linux/pm.h>
+ #include <linux/power_supply.h>
+ #include <linux/property.h>
+ #include <linux/workqueue.h>
+@@ -311,8 +312,8 @@ static void sc2723_fgu_temp_limits(struct sc2723_fgu *fgu, int temp)
+ static void sc2723_fgu_update(struct sc2723_fgu *fgu)
+ {
+ 	int volt = fgu_read(FGU_VOLT_VAL), curt = fgu_read(FGU_CURT_VAL);
+-	int uv, ua, ocv, soc, soc_cc, status, full_uah;
+-	bool supplied, full, discharging;
++	int uv, ua, ocv, soc, soc_cc, soc_ocv, status, full_uah;
++	bool supplied, full, discharging, ocv_pulled = false;
+ 	s32 cc, delta;
+ 
+ 	if (volt < 0 || curt < 0 || sc2723_fgu_clbcnt(&cc))
+@@ -320,6 +321,7 @@ static void sc2723_fgu_update(struct sc2723_fgu *fgu)
+ 	uv = fgu_uv(fgu, volt & 0x1fff);
+ 	ua = fgu_ua(fgu, curt & 0x3fff);
+ 	ocv = sc2723_fgu_ocv_uv(fgu, uv, ua);
++	soc_ocv = clamp(power_supply_batinfo_ocv2cap(fgu->info, ocv, 20), 0, 100);
+ 	full_uah = fgu->info->charge_full_design_uah;
+ 
+ 	/* the counter may be 30 bit wide: compare modulo 2^30 */
+@@ -350,6 +352,19 @@ static void sc2723_fgu_update(struct sc2723_fgu *fgu)
+ 		fgu->zero_cnt = 0;
+ 	}
+ 	soc = clamp(soc, 0, 100);
++	/*
++	 * Aged batteries hold less than the nominal 5000 mAh and sag earlier
++	 * on the steep lower end of the OCV curve. When discharging under a
++	 * moderate load and the coulomb counter stays well above the OCV
++	 * estimate, gently pull the anchor downward so Android sees low
++	 * battery in time instead of cutting power at ~30 %.
++	 */
++	if (discharging && !full && fgu->zero_cnt < FGU_ZERO_POLLS &&
++	    -ua <= FGU_ZERO_MAX_UA &&
++	    ((soc_ocv <= 15 && soc > soc_ocv + 2) || soc - soc_ocv >= 10)) {
++		soc -= (soc_ocv <= 15 && soc - soc_ocv >= 5) ? 2 : 1;
++		ocv_pulled = true;
++	}
+ 	if (fgu->zero_cnt >= FGU_ZERO_POLLS) {
+ 		/* really empty: report 0, anchor at 1 % so the count stays sane */
+ 		soc = 0;
+@@ -357,14 +372,14 @@ static void sc2723_fgu_update(struct sc2723_fgu *fgu)
+ 	} else {
+ 		/* count used up but the OCV is not empty (yet): show 1 % */
+ 		soc = max(soc, 1);
+-		if (soc == 100 || soc_cc < 1)
++		if (soc == 100 || soc_cc < 1 || ocv_pulled)
+ 			sc2723_fgu_anchor(fgu, soc);
+ 	}
+ 
+ 	if (trace)
+ 		dev_info(fgu->dev,
+-			 "V %d mV I %d mA OCV %d mV count %d %% shown %d %% zero_cnt %d %s\n",
+-			 uv / 1000, ua / 1000, ocv / 1000, soc_cc, soc,
++			 "V %d mV I %d mA OCV %d mV (%d %%) count %d %% shown %d %% zero_cnt %d %s\n",
++			 uv / 1000, ua / 1000, ocv / 1000, soc_ocv, soc_cc, soc,
+ 			 fgu->zero_cnt, discharging ? "discharging" : "supplied");
+ 
+ 	/*
+@@ -660,11 +675,23 @@ static int sc2723_fgu_probe(struct platform_device *pdev)
+ 	ret = devm_add_action_or_reset(dev, sc2723_fgu_stop, fgu);
+ 	if (ret)
+ 		return ret;
++	platform_set_drvdata(pdev, fgu);
+ 	WRITE_ONCE(fgu->ready, true);
+ 	queue_delayed_work(system_dfl_wq, &fgu->work, 0);
+ 	return 0;
+ }
+ 
++static int sc2723_fgu_resume(struct device *dev)
++{
++	struct sc2723_fgu *fgu = dev_get_drvdata(dev);
++
++	if (fgu && READ_ONCE(fgu->ready))
++		mod_delayed_work(system_dfl_wq, &fgu->work, 0);
++	return 0;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(sc2723_fgu_pm_ops, NULL, sc2723_fgu_resume);
++
+ static const struct of_device_id sc2723_fgu_of_match[] = {
+ 	{ .compatible = "sprd,sc2723-fgu-polled" },
+ 	{ }
+@@ -675,6 +702,7 @@ static struct platform_driver sc2723_fgu_driver = {
+ 	.driver = {
+ 		.name = "sc2723-fgu-polled",
+ 		.of_match_table = sc2723_fgu_of_match,
++		.pm = pm_sleep_ptr(&sc2723_fgu_pm_ops),
+ 	},
+ };
+ builtin_platform_driver(sc2723_fgu_driver);
+-- 
+2.56.1
+

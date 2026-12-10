@@ -31,7 +31,7 @@ fi
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
 	build-essential dpkg-dev meson ninja-build pkg-config patchelf patch \
-	libyaml-dev libudev-dev libgnutls28-dev libdbus-1-dev \
+	libyaml-dev libudev-dev libgnutls28-dev libdbus-1-dev libglib2.0-dev \
 	python3-yaml python3-jinja2 python3-ply
 
 if [ -e /usr/local/lib/arm-linux-gnueabihf/libcamera.so.0.4 ] && cam --list 2>/dev/null | grep -q 'sc7730\|s5k4\|sr200\|/base/'; then
@@ -185,6 +185,7 @@ meson setup build \
 	-Dlibdir=lib/arm-linux-gnueabihf \
 	-Dbuildtype=release \
 	-Dauto_features=disabled \
+	-Dflatpak=disabled \
 	-Dsession-managers=[]
 
 ninja -C build -j2 src/modules/libpipewire-module-client-node.so

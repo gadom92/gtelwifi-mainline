@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Curated, touch-friendly GTK 3 App Store for Samsung Galaxy Tab E 9.6 (Debian 13 armhf).
 
-Lets the user browse, install, remove, and update lightweight applications tested
-for 32-bit ARMv7, 1.5 GB RAM, Mali-400 GLES 2.0, and 5.4 GB eMMC.
+Browse, search, install, remove, and update 115+ lightweight apps & games suited
+for 32-bit ARMv7, 1.5 GB RAM, Mali-400 GLES 2.0/OpenGL 2.1, and 5.4 GB eMMC.
+Automatically filters against local `apt-cache` so only installable packages appear.
 """
 
-import os
 import shlex
 import shutil
 import subprocess
@@ -19,55 +19,152 @@ from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 # (category, display_name, description, [apt packages])
 CATALOG = [
-    # Narzędzia podstawowe
-    ("Podstawowe", "Kalkulator", "Lekki kalkulator naukowy i zwykły", ["gnome-calculator"]),
+    # --- PODSTAWOWE ---
+    ("Podstawowe", "Kalkulator", "Lekki kalkulator zwykły i naukowy", ["gnome-calculator"]),
+    ("Podstawowe", "Galculator", "Błyskawiczny, ultralekki kalkulator GTK", ["galculator"]),
     ("Podstawowe", "Zegar i budzik", "Budziki, stoper, minutnik i zegary świata", ["gnome-clocks"]),
     ("Podstawowe", "Kalendarz", "Kalendarz z obsługą kont online", ["gnome-calendar"]),
+    ("Podstawowe", "Kontakty", "Książka adresowa i synchronizacja kontaktów", ["gnome-contacts"]),
     ("Podstawowe", "Edytor tekstu", "Prosty notatnik i edytor plików tekstowych", ["gnome-text-editor"]),
+    ("Podstawowe", "Mousepad", "Ekstremalnie szybki lekki notatnik", ["mousepad"]),
     ("Podstawowe", "Pogoda", "Prognoza pogody na dziś i tydzień", ["gnome-weather"]),
-    ("Podstawowe", "Archiwa ZIP/7z", "Rozpakowywanie i pakowanie ZIP, TAR, 7z", ["file-roller", "p7zip-full"]),
+    ("Podstawowe", "Mapy GNOME", "Przeglądarka map OpenStreetMap", ["gnome-maps"]),
+    ("Podstawowe", "Dyktafon", "Nagrywanie notatek głosowych z mikrofonu", ["gnome-sound-recorder"]),
+    ("Podstawowe", "Znaki i Emoji", "Wyszukiwarka symboli, znaków specjalnych i emoji", ["gnome-characters"]),
+    ("Podstawowe", "Archiwa ZIP / 7z", "Rozpakowywanie i pakowanie ZIP, TAR, 7z", ["file-roller", "p7zip-full"]),
+    ("Podstawowe", "KeePassXC (Hasła)", "Bezpieczny menedżer haseł offline", ["keepassxc"]),
     ("Podstawowe", "Analizator dysku", "Pokazuje dokładnie, co zajmuje miejsce na eMMC", ["baobab"]),
     ("Podstawowe", "Monitor systemu", "Podgląd użycia CPU, RAM, ZRAM i procesów", ["gnome-system-monitor"]),
+    ("Podstawowe", "Przeglądarka czcionek", "Podgląd i instalacja fontów", ["gnome-font-viewer"]),
 
-    # Multimedia i grafika
+    # --- MULTIMEDIA ---
     ("Multimedia", "Celluloid (Wideo)", "Lekki, dotykowy odtwarzacz filmów oparty na mpv", ["celluloid"]),
     ("Multimedia", "VLC Media Player", "Uniwersalny odtwarzacz wideo, strumieni i radia", ["vlc"]),
-    ("Multimedia", "Rhythmbox (Muzyka)", "Odtwarzacz MP3/FLAC, radia internetowe i podcasty", ["rhythmbox"]),
+    ("Multimedia", "SMPlayer", "Rozbudowany odtwarzacz filmów z napisami", ["smplayer"]),
+    ("Multimedia", "Audacious (Muzyka)", "Ultralekki odtwarzacz MP3/FLAC w stylu Winampa", ["audacious"]),
+    ("Multimedia", "Rhythmbox (Muzyka)", "Odtwarzacz muzyki, radia i podcastów", ["rhythmbox"]),
+    ("Multimedia", "Lollypop (Muzyka)", "Nowoczesny, dotykowy odtwarzacz muzyki GTK", ["lollypop"]),
+    ("Multimedia", "Shortwave (Radio)", "Tysiące stacji radia internetowego z całego świata", ["shortwave"]),
+    ("Multimedia", "Audacity", "Edytor i rejestrator ścieżek audio", ["audacity"]),
+    ("Multimedia", "SoundConverter", "Szybka konwersja plików MP3, OGG, FLAC, WAV", ["soundconverter"]),
+    ("Multimedia", "Mikser dźwięku (Pavucontrol)", "Dokładna kontrola głośności aplikacji i urządzeń", ["pavucontrol"]),
     ("Multimedia", "gThumb (Zdjęcia)", "Szybka przeglądarka i prosta edycja zdjęć", ["gthumb"]),
+    ("Multimedia", "Shotwell (Album)", "Organizator kolekcji zdjęć i import z USB/SD", ["shotwell"]),
+    ("Multimedia", "MyPaint (Rysowanie)", "Lekki program do malowania palcem lub rysikiem", ["mypaint"]),
+    ("Multimedia", "KolourPaint", "Prosty i szybki edytor grafiki w stylu Painta", ["kolourpaint"]),
     ("Multimedia", "GIMP (Grafika)", "Zaawansowany edytor zdjęć i grafiki (XWayland)", ["gimp"]),
+    ("Multimedia", "Inkscape (Wektory)", "Edytor grafiki wektorowej SVG", ["inkscape"]),
     ("Multimedia", "Cheese (Kamera)", "Alternatywna apka kamery (poziomo)", ["cheese"]),
 
-    # Czytanie i biuro
-    ("Czytanie i biuro", "Foliate (E-booki)", "Świetny czytnik książek EPUB, MOBI i komiksów", ["foliate"]),
+    # --- INTERNET ---
+    ("Internet", "GNOME Web (Epiphany)", "Lekka, dotykowa przeglądarka dopasowana do Phosh", ["epiphany-browser"]),
+    ("Internet", "Falkon", "Lekka przeglądarka z wbudowanym blokerem reklam", ["falkon"]),
+    ("Internet", "NetSurf", "Ekstremalnie szybka przeglądarka na minimalny RAM", ["netsurf-gtk"]),
+    ("Internet", "Geary (Poczta)", "Lekki klient poczty IMAP (Gmail, WP, Onet)", ["geary"]),
+    ("Internet", "Claws Mail", "Błyskawiczny, lekki klient poczty e-mail", ["claws-mail"]),
+    ("Internet", "Thunderbird", "Pełny klient poczty i kalendarza (cięższy)", ["thunderbird"]),
+    ("Internet", "Transmission (Torrent)", "Lekki i szybki klient sieci BitTorrent", ["transmission-gtk"]),
+    ("Internet", "Deluge (Torrent)", "Alternatywny klient BitTorrent z wtyczkami", ["deluge-gtk"]),
+    ("Internet", "uGet (Pobieranie)", "Menedżer pobierania dużych plików z wznawianiem", ["uget"]),
+    ("Internet", "Remmina (Pulpit zdalny)", "Łączenie z Windows/Linux przez RDP, VNC i SSH", ["remmina", "remmina-plugin-rdp", "remmina-plugin-vnc"]),
+    ("Internet", "FileZilla (FTP/SFTP)", "Wygodny klient FTP i SFTP do serwerów", ["filezilla"]),
+    ("Internet", "Liferea (Wiadomości RSS)", "Czytnik kanałów informacyjnych i blogów", ["liferea"]),
+    ("Internet", "Dino (XMPP)", "Lekki, nowoczesny i szyfrowany komunikator GTK", ["dino-im"]),
+    ("Internet", "Pidgin", "Klasyczny wieloprotokołowy komunikator", ["pidgin"]),
+    ("Internet", "HexChat (IRC)", "Lekki klient sieci czatowych IRC", ["hexchat"]),
+
+    # --- CZYTANIE I BIURO ---
+    ("Czytanie i biuro", "Foliate (E-booki)", "Nowoczesny czytnik książek EPUB, MOBI i komiksów", ["foliate"]),
+    ("Czytanie i biuro", "FBReader (E-booki)", "Ultralekki i szybki czytnik EPUB / FB2 / MOBI", ["fbreader"]),
+    ("Czytanie i biuro", "MComix (Komiksy)", "Wygodny czytnik komiksów CBZ, CBR i archiwów zdjęć", ["mcomix"]),
     ("Czytanie i biuro", "Xournal++ (Notatki)", "Notatki odręczne i podpisywanie PDF palcem/rysikiem", ["xournalpp"]),
+    ("Czytanie i biuro", "PDF Arranger", "Łączenie, dzielenie, obracanie i przycinanie PDF", ["pdfarranger"]),
     ("Czytanie i biuro", "AbiWord (Lekki Word)", "Bardzo szybki edytor DOCX/ODT na 1,5 GB RAM", ["abiword"]),
     ("Czytanie i biuro", "Gnumeric (Lekki Excel)", "Bardzo szybki arkusz kalkulacyjny XLSX/ODS", ["gnumeric"]),
-    ("Czytanie i biuro", "LibreOffice (Writer+Calc)", "Pełny pakiet biurowy (cięższy, ~400 MB na eMMC)", ["libreoffice-writer", "libreoffice-calc", "libreoffice-l10n-pl"]),
+    ("Czytanie i biuro", "LibreOffice Writer", "Pełny edytor dokumentów Word/ODT (po polsku)", ["libreoffice-writer", "libreoffice-l10n-pl"]),
+    ("Czytanie i biuro", "LibreOffice Calc", "Pełny arkusz kalkulacyjny Excel/ODS (po polsku)", ["libreoffice-calc", "libreoffice-l10n-pl"]),
+    ("Czytanie i biuro", "LibreOffice Impress", "Tworzenie i odtwarzanie prezentacji PPTX/ODP", ["libreoffice-impress", "libreoffice-l10n-pl"]),
+    ("Czytanie i biuro", "Zim (Notatki Wiki)", "Osobista baza wiedzy i powiązane notatki offline", ["zim"]),
+    ("Czytanie i biuro", "CherryTree", "Hierarchiczny notatnik z formatowaniem i zdjęciami", ["cherrytree"]),
+    ("Czytanie i biuro", "Osmo (Organizer)", "Ultralekki terminarz, zadania i notatki", ["osmo"]),
+    ("Czytanie i biuro", "HomeBank (Finanse)", "Proste zarządzanie domowym budżetem i wydatkami", ["homebank"]),
 
-    # Internet i sieć
-    ("Internet", "Geary (Poczta)", "Lekki klient poczty e-mail IMAP (Gmail, WP, Onet)", ["geary"]),
-    ("Internet", "Transmission (Torrent)", "Lekki i szybki klient sieci BitTorrent", ["transmission-gtk"]),
-    ("Internet", "Remmina (Pulpit zdalny)", "Łączenie z Windows/Linux przez RDP, VNC i SSH", ["remmina", "remmina-plugin-rdp", "remmina-plugin-vnc"]),
-    ("Internet", "Liferea (Wiadomości RSS)", "Czytnik kanałów informacyjnych i blogów", ["liferea"]),
-    ("Internet", "Dino (Komunikator XMPP)", "Lekki, szyfrowany komunikator GTK", ["dino-im"]),
+    # --- EDUKACJA I NAUKA ---
+    ("Edukacja", "Anki (Fiszki)", "Najpopularniejszy program do nauki słówek i fiszek", ["anki"]),
+    ("Edukacja", "Tux Paint (Dla dzieci)", "Kolorowy program do rysowania z efektami dla dzieci", ["tuxpaint"]),
+    ("Edukacja", "Tux Math (Dla dzieci)", "Gra matematyczna rozwijająca szybkie liczenie", ["tuxmath"]),
+    ("Edukacja", "GCompris (Dla dzieci)", "Zestaw ponad 100 gier edukacyjnych dla dzieci", ["gcompris-qt"]),
+    ("Edukacja", "Stellarium (Niebo)", "Interaktywna mapa nieba, gwiazd i planet", ["stellarium"]),
+    ("Edukacja", "Marble (Globus)", "Wirtualny globus 3D i mapy geograficzne", ["marble"]),
+    ("Edukacja", "Kalzium (Chemia)", "Interaktywny układ okresowy pierwiastków", ["kalzium"]),
+    ("Edukacja", "Qalculate! (Matematyka)", "Potężny kalkulator: równania, jednostki, wykresy", ["qalculate-gtk"]),
+    ("Edukacja", "KmPlot (Wykresy)", "Rysowanie wykresów funkcji matematycznych", ["kmplot"]),
+    ("Edukacja", "Kiwix (Wikipedia offline)", "Przeglądanie pobranej Wikipedii bez internetu", ["kiwix"]),
 
-    # Gry (sprawdzone na ARMv7 / Mali-400)
-    ("Gry", "Minetest (Luanti)", "Otwarty klon Minecrafta 3D (z obsługą dotyku)", ["minetest"]),
+    # --- GRY ---
+    ("Gry", "Minetest (Luanti)", "Otwarty klon Minecrafta 3D z obsługą dotyku", ["minetest"]),
     ("Gry", "OpenTTD", "Kultowa strategia transportowa z darmową grafiką", ["openttd", "openttd-opengfx"]),
+    ("Gry", "Simutrans", "Rozbudowany symulator sieci transportowej", ["simutrans"]),
+    ("Gry", "Battle for Wesnoth", "Kultowa strategia turowa fantasy (świetna na tablet!)", ["wesnoth"]),
+    ("Gry", "Freeciv", "Klasyczna strategia w stylu Civilization", ["freeciv-client-gtk3"]),
+    ("Gry", "Widelands", "Strategia ekonomiczna inspirowana The Settlers II", ["widelands"]),
+    ("Gry", "Endless Sky", "Handel, eksploracja i bitwy kosmiczne 2D", ["endless-sky"]),
+    ("Gry", "Flare (RPG)", "Action RPG 2D w stylu klasycznego Diablo", ["flare-game"]),
     ("Gry", "SuperTux", "Klasyczna platformówka 2D w stylu Mario", ["supertux"]),
+    ("Gry", "Pingus", "Logiczna gra w stylu kultowych Lemmingów", ["pingus"]),
+    ("Gry", "Frozen Bubble", "Uzależniające strzelanie kolorowymi kulkami", ["frozen-bubble"]),
+    ("Gry", "Hedgewars", "Turowa bitwa jeży w stylu Worms", ["hedgewars"]),
+    ("Gry", "Armagetron Advanced", "Wyścigi świetlnych motocykli Tron 3D (super płynne)", ["armagetronad"]),
+    ("Gry", "Neverball / Neverputt", "Zręcznościowe toczenie kulki 3D i minigolf", ["neverball"]),
+    ("Gry", "Extreme Tux Racer", "Zjazd pingwina z ośnieżonej góry 3D", ["extremetuxracer"]),
+    ("Gry", "Teeworlds", "Szybka, lekka strzelanka 2D dla wielu graczy", ["teeworlds"]),
     ("Gry", "Pasjans (AisleRiot)", "Ponad 80 gier karcianych i pasjansów", ["aisleriot"]),
-    ("Gry", "Szachy", "Klasyczne szachy 2D/3D przeciwko komputerowi", ["gnome-chess", "gnuchess"]),
-    ("Gry", "Sudoku", "Łamigłówki Sudoku z podpowiedziami", ["gnome-sudoku"]),
-    ("Gry", "Mahjong", "Klasyczne układanie kamieni Mahjong", ["gnome-mahjongg"]),
-    ("Gry", "Saper (Mines)", "Klasyczny Saper pod ekran dotykowy", ["gnome-mines"]),
-    ("Gry", "DOSBox (Gry DOS)", "Emulator klasycznych gier z MS-DOS", ["dosbox"]),
-    ("Gry", "RetroArch", "Emulatory konsol retro (NES, SNES, GBA, PS1)", ["retroarch"]),
+    ("Gry", "Szachy GNOME", "Klasyczne szachy przeciwko komputerowi", ["gnome-chess", "gnuchess"]),
+    ("Gry", "2048", "Wciągająca gra liczbowo-logiczna pod ekran dotykowy", ["gnome-2048"]),
+    ("Gry", "Sudoku", "Łamigłówki Sudoku o różnych poziomach trudności", ["gnome-sudoku"]),
+    ("Gry", "Mahjong", "Klasyczne dopasowywanie kamieni Mahjong", ["gnome-mahjongg"]),
+    ("Gry", "Saper (Mines)", "Klasyczny Saper wygodny na dotyku", ["gnome-mines"]),
+    ("Gry", "Tetris (Quadrapassel)", "Klasyczne układanie spadających klocków", ["quadrapassel"]),
+    ("Gry", "Wąż (Nibbles)", "Zręcznościowa gra Snake", ["gnome-nibbles"]),
+    ("Gry", "Swell Foop", "Usuwanie grup kolorowych kulek (SameGame)", ["swell-foop"]),
+    ("Gry", "Cztery w rzędzie", "Klasyczne Connect Four (1 lub 2 graczy)", ["four-in-a-row"]),
+    ("Gry", "Reversi (Iagno)", "Strategiczna gra planszowa Othello / Reversi", ["iagno"]),
+    ("Gry", "Five or More", "Klasyczne układanie pięciu kulek w linii", ["five-or-more"]),
+    ("Gry", "Tetravex", "Układanka logiczna z dopasowywaniem krawędzi", ["gnome-tetravex"]),
+    ("Gry", "gBrainy", "Trening mózgu: zagadki logiczne, pamięć i matematyka", ["gbrainy"]),
 
-    # System i konserwacja
+    # --- EMULATORY I RETRO ---
+    ("Retro i emulatory", "RetroArch", "Kombajn emulatorów: NES, SNES, GBA, PS1, Sega", ["retroarch"]),
+    ("Retro i emulatory", "ScummVM", "Klasyczne przygodówki point-and-click (idealne na dotyk!)", ["scummvm"]),
+    ("Retro i emulatory", "DOSBox", "Emulator klasycznych gier i programów z MS-DOS", ["dosbox"]),
+    ("Retro i emulatory", "mGBA (Game Boy Advance)", "Szybki, dokładny emulator Game Boy / GBC / GBA", ["mgba-qt"]),
+    ("Retro i emulatory", "Mednafen", "Wieloplatformowy emulator (PS1, SNES, GBA, Sega)", ["mednafen"]),
+    ("Retro i emulatory", "Freedoom + Doom", "Klasyczny silnik Doom z pełną darmową kampanią", ["chocolate-doom", "freedoom"]),
+    ("Retro i emulatory", "VICE (Commodore 64)", "Emulator kultowego Commodore 64 / 128 / VIC-20", ["vice"]),
+    ("Retro i emulatory", "Fuse (ZX Spectrum)", "Emulator legendarnego komputera ZX Spectrum", ["fuse-emulator-gtk"]),
+    ("Retro i emulatory", "Hatari (Atari ST)", "Emulator komputerów Atari ST / STE / Falcon", ["hatari"]),
+
+    # --- PROGRAMOWANIE I NARZĘDZIA ---
+    ("Narzędzia", "Geany (IDE / Kod)", "Ultraszybki edytor kodu dla Pythona, C, HTML, JS", ["geany"]),
+    ("Narzędzia", "Thonny (Python)", "Przyjazne środowisko do nauki i pisania w Pythonie", ["thonny"]),
+    ("Narzędzia", "Meld (Diff)", "Wizualne porównywanie i scalanie plików tekstowych", ["meld"]),
+    ("Narzędzia", "DB Browser for SQLite", "Graficzna przeglądarka i edytor baz SQLite", ["sqlitebrowser"]),
+    ("Narzędzia", "GParted (Partycje)", "Zarządzanie partycjami kart microSD i pendrive'ów", ["gparted"]),
+    ("Narzędzia", "BleachBit", "Czyszczenie pamięci podręcznej i zbędnych plików", ["bleachbit"]),
+    ("Narzędzia", "Dostrajanie GNOME", "Dodatkowe ustawienia czcionek i motywów GNOME", ["gnome-tweaks"]),
+    ("Narzędzia", "Edytor dconf", "Podgląd i edycja zaawansowanych ustawień systemu", ["dconf-editor"]),
+    ("Narzędzia", "Wireshark", "Analizator pakietów i ruchu sieciowego", ["wireshark"]),
+
+    # --- SYSTEM ---
     ("System", "EarlyOOM (Anty-zwiecha)", "Pilnuje RAM-u, żeby tablet nigdy się nie zawiesił", ["earlyoom"]),
     ("System", "Pakiety (GNOME PackageKit)", "Pełna przeglądarka wszystkich pakietów Debiana", ["gnome-packagekit"]),
     ("System", "Synaptic", "Zaawansowany menedżer pakietów apt", ["synaptic"]),
-    ("System", "htop (Monitor w konsoli)", "Szybki podgląd CPU, RAM i procesów w terminalu", ["htop"]),
+    ("System", "htop", "Szybki monitor CPU, RAM i procesów w terminalu", ["htop"]),
+    ("System", "btop", "Nowoczesny, kolorowy monitor zasobów w terminalu", ["btop"]),
+    ("System", "Fastfetch", "Czytelne podsumowanie sprzętu i systemu w terminalu", ["fastfetch"]),
+    ("System", "Midnight Commander (mc)", "Dwupanelowy menedżer plików w terminalu", ["mc"]),
+    ("System", "ncdu", "Błyskawiczna analiza zajętego miejsca na dysku", ["ncdu"]),
+    ("System", "tmux", "Wiele sesji terminala w jednym oknie SSH", ["tmux"]),
 ]
 
 
@@ -89,6 +186,20 @@ def get_installed_packages():
     return installed
 
 
+def get_available_packages():
+    """Return set of package names available in current apt cache (fast: <100 ms)."""
+    try:
+        out = subprocess.check_output(
+            ["apt-cache", "pkgnames"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        )
+        return set(out.splitlines())
+    except Exception:
+        return set()
+
+
 def get_free_space_str():
     try:
         usage = shutil.disk_usage("/")
@@ -106,8 +217,17 @@ class AppStoreWindow(Gtk.Window):
         self.connect("destroy", Gtk.main_quit)
 
         self.installed = get_installed_packages()
+        self.available = get_available_packages()
         self.busy = False
-        self.rows = []  # list of dicts with widgets & metadata
+        self.rows = []
+
+        # Filter catalog to packages that exist in apt cache (or are already installed)
+        self.catalog = []
+        for cat, name, desc, pkgs in CATALOG:
+            if not self.available or pkgs[0] in self.available or pkgs[0] in self.installed:
+                valid_pkgs = [p for p in pkgs if not self.available or p in self.available or p in self.installed]
+                if valid_pkgs:
+                    self.catalog.append((cat, name, desc, valid_pkgs))
 
         self._apply_css()
 
@@ -120,7 +240,7 @@ class AppStoreWindow(Gtk.Window):
         root.pack_start(top, False, False, 0)
 
         self.search_entry = Gtk.SearchEntry()
-        self.search_entry.set_placeholder_text("Szukaj aplikacji...")
+        self.search_entry.set_placeholder_text(f"Szukaj wśród {len(self.catalog)} aplikacji...")
         self.search_entry.connect("search-changed", self.on_filter_changed)
         top.pack_start(self.search_entry, True, True, 0)
 
@@ -155,9 +275,18 @@ class AppStoreWindow(Gtk.Window):
 
         self.active_cat = "Wszystkie"
         self.cat_buttons = {}
-        categories = ["Wszystkie"] + list(dict.fromkeys(item[0] for item in CATALOG))
+        cat_counts = {}
+        for item in self.catalog:
+            cat_counts[item[0]] = cat_counts.get(item[0], 0) + 1
+        categories = ["Wszystkie", "Zainstalowane"] + list(cat_counts.keys())
         for cat in categories:
-            btn = Gtk.ToggleButton(label=cat)
+            if cat == "Wszystkie":
+                lbl = f"Wszystkie ({len(self.catalog)})"
+            elif cat == "Zainstalowane":
+                lbl = "Zainstalowane"
+            else:
+                lbl = f"{cat} ({cat_counts[cat]})"
+            btn = Gtk.ToggleButton(label=lbl)
             btn.set_active(cat == "Wszystkie")
             btn.connect("toggled", self.on_category_toggled, cat)
             cat_box.pack_start(btn, False, False, 0)
@@ -242,7 +371,7 @@ class AppStoreWindow(Gtk.Window):
         return pkgs[0] in self.installed or (pkgs[0] == "minetest" and "luanti" in self.installed)
 
     def _build_catalog_rows(self):
-        for cat, name, desc, pkgs in CATALOG:
+        for cat, name, desc, pkgs in self.catalog:
             card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
             card.get_style_context().add_class("app-card")
 
@@ -274,25 +403,29 @@ class AppStoreWindow(Gtk.Window):
             card.pack_end(action_btn, False, False, 0)
 
             self.list_box.pack_start(card, False, False, 0)
-            entry = {
-                "cat": cat,
-                "name": name,
-                "desc": desc,
-                "pkgs": pkgs,
-                "card": card,
-                "chk": chk,
-                "badge": badge,
-                "btn": action_btn,
-            }
-            self.rows.append(entry)
+            self.rows.append(
+                {
+                    "cat": cat,
+                    "name": name,
+                    "desc": desc,
+                    "pkgs": pkgs,
+                    "card": card,
+                    "chk": chk,
+                    "badge": badge,
+                    "btn": action_btn,
+                }
+            )
 
         self._refresh_row_states()
 
     def _refresh_row_states(self):
         self.installed = get_installed_packages()
         self.disk_label.set_text(get_free_space_str())
+        inst_count = 0
         for row in self.rows:
             inst = self._is_entry_installed(row["pkgs"])
+            if inst:
+                inst_count += 1
             ctx = row["badge"].get_style_context()
             ctx.remove_class("badge-ok")
             ctx.remove_class("badge-no")
@@ -306,7 +439,10 @@ class AppStoreWindow(Gtk.Window):
                 row["btn"].set_label("Zainstaluj")
             row["btn"].set_sensitive(not self.busy)
             row["chk"].set_sensitive(not self.busy)
+        if "Zainstalowane" in self.cat_buttons:
+            self.cat_buttons["Zainstalowane"].set_label(f"Zainstalowane ({inst_count})")
         self.on_selection_changed(None)
+        self.on_filter_changed(None)
 
     def on_category_toggled(self, btn, cat):
         if not btn.get_active():
@@ -322,7 +458,12 @@ class AppStoreWindow(Gtk.Window):
     def on_filter_changed(self, _widget):
         query = self.search_entry.get_text().strip().lower()
         for row in self.rows:
-            cat_ok = self.active_cat == "Wszystkie" or row["cat"] == self.active_cat
+            if self.active_cat == "Wszystkie":
+                cat_ok = True
+            elif self.active_cat == "Zainstalowane":
+                cat_ok = self._is_entry_installed(row["pkgs"])
+            else:
+                cat_ok = row["cat"] == self.active_cat
             q_ok = (
                 not query
                 or query in row["name"].lower()

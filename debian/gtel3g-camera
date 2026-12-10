@@ -9,6 +9,7 @@ GTK 4's GLES 3 software rendering fallback.
 import datetime
 import json
 import os
+import shlex
 import subprocess
 import sys
 
@@ -114,13 +115,13 @@ def pictures_dir():
 
 
 class CameraWindow(Gtk.Window):
-    def __init__(self):
+    def __init__(self, initial_cam=0):
         super().__init__(title="Aparat (GLES2)")
         self.set_default_size(800, 1200)
         self.connect("destroy", self.on_destroy)
 
         self.cameras = discover_cameras()
-        self.cam_idx = 0
+        self.cam_idx = initial_cam % len(self.cameras)
         self.use_gl = True
         self.manual_rot_offset = 0
         self.tablet_orient = "normal"
@@ -359,12 +360,31 @@ class CameraWindow(Gtk.Window):
         else:
             self._toast(f"Błąd kamery: {err.message}", 4000)
 
+    def _release_hardware(self):
+        if self.pipeline:
+            self.pipeline.set_state(Gst.State.NULL)
+            self.pipeline = None
+        if getattr(self, "sensor_proxy", None):
+            try:
+                self.sensor_proxy.call_sync("ReleaseAccelerometer", None, Gio.DBusCallFlags.NONE, 500, None)
+            except Exception:
+                pass
+            self.sensor_proxy = None
+
     def on_switch_camera(self, _btn):
         if len(self.cameras) < 2:
             return
-        self.cam_idx = (self.cam_idx + 1) % len(self.cameras)
-        self.manual_rot_offset = 0
-        self.start_camera()
+        next_idx = (self.cam_idx + 1) % len(self.cameras)
+        # Mesa lima + GTK3 GtkGLArea crashes if a second gtkglsink is created in
+        # the same process, and sc7730-dcam needs ~300 ms to release the previous
+        # sensor. Release the stream cleanly and respawn a fresh process.
+        self._release_hardware()
+        cmd = (
+            f"sleep 0.35 && exec {shlex.quote(sys.executable)} "
+            f"{shlex.quote(os.path.abspath(__file__))} --cam {next_idx}"
+        )
+        subprocess.Popen(["sh", "-c", cmd], start_new_session=True)
+        os._exit(0)
 
     def on_rotate(self, _btn):
         self.manual_rot_offset = (self.manual_rot_offset + 90) % 360
@@ -425,15 +445,16 @@ class CameraWindow(Gtk.Window):
         subprocess.Popen(["xdg-open", target], start_new_session=True)
 
     def on_destroy(self, _win):
-        self.stop_camera()
-        if getattr(self, "sensor_proxy", None):
-            try:
-                self.sensor_proxy.call_sync("ReleaseAccelerometer", None, Gio.DBusCallFlags.NONE, 500, None)
-            except Exception:
-                pass
-        Gtk.main_quit()
+        self._release_hardware()
+        os._exit(0)
 
 
 if __name__ == "__main__":
-    win = CameraWindow()
+    initial_cam = 0
+    if "--cam" in sys.argv:
+        try:
+            initial_cam = int(sys.argv[sys.argv.index("--cam") + 1])
+        except (ValueError, IndexError):
+            initial_cam = 0
+    win = CameraWindow(initial_cam=initial_cam)
     Gtk.main()

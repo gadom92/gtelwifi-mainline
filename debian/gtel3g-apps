@@ -174,8 +174,6 @@ class AppStoreWindow(Gtk.Window):
         scroll.add(self.list_box)
         root.pack_start(scroll, True, True, 0)
 
-        self._build_catalog_rows()
-
         # Live log expander (auto-opens during apt operations)
         self.log_expander = Gtk.Expander(label="Postęp instalacji (log apt)")
         self.log_expander.set_margin_start(10)
@@ -215,6 +213,7 @@ class AppStoreWindow(Gtk.Window):
         self.remove_sel_btn.connect("clicked", self.on_batch_remove)
         bottom.pack_start(self.remove_sel_btn, True, True, 0)
 
+        self._build_catalog_rows()
         self.show_all()
 
     def _apply_css(self):
@@ -240,7 +239,7 @@ class AppStoreWindow(Gtk.Window):
         )
 
     def _is_entry_installed(self, pkgs):
-        return pkgs[0] in self.installed
+        return pkgs[0] in self.installed or (pkgs[0] == "minetest" and "luanti" in self.installed)
 
     def _build_catalog_rows(self):
         for cat, name, desc, pkgs in CATALOG:

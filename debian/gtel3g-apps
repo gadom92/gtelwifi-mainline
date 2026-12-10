@@ -1,0 +1,466 @@
+#!/usr/bin/env python3
+"""Curated, touch-friendly GTK 3 App Store for Samsung Galaxy Tab E 9.6 (Debian 13 armhf).
+
+Lets the user browse, install, remove, and update lightweight applications tested
+for 32-bit ARMv7, 1.5 GB RAM, Mali-400 GLES 2.0, and 5.4 GB eMMC.
+"""
+
+import os
+import shlex
+import shutil
+import subprocess
+import threading
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+# (category, display_name, description, [apt packages])
+CATALOG = [
+    # Narzędzia podstawowe
+    ("Podstawowe", "Kalkulator", "Lekki kalkulator naukowy i zwykły", ["gnome-calculator"]),
+    ("Podstawowe", "Zegar i budzik", "Budziki, stoper, minutnik i zegary świata", ["gnome-clocks"]),
+    ("Podstawowe", "Kalendarz", "Kalendarz z obsługą kont online", ["gnome-calendar"]),
+    ("Podstawowe", "Edytor tekstu", "Prosty notatnik i edytor plików tekstowych", ["gnome-text-editor"]),
+    ("Podstawowe", "Pogoda", "Prognoza pogody na dziś i tydzień", ["gnome-weather"]),
+    ("Podstawowe", "Archiwa ZIP/7z", "Rozpakowywanie i pakowanie ZIP, TAR, 7z", ["file-roller", "p7zip-full"]),
+    ("Podstawowe", "Analizator dysku", "Pokazuje dokładnie, co zajmuje miejsce na eMMC", ["baobab"]),
+    ("Podstawowe", "Monitor systemu", "Podgląd użycia CPU, RAM, ZRAM i procesów", ["gnome-system-monitor"]),
+
+    # Multimedia i grafika
+    ("Multimedia", "Celluloid (Wideo)", "Lekki, dotykowy odtwarzacz filmów oparty na mpv", ["celluloid"]),
+    ("Multimedia", "VLC Media Player", "Uniwersalny odtwarzacz wideo, strumieni i radia", ["vlc"]),
+    ("Multimedia", "Rhythmbox (Muzyka)", "Odtwarzacz MP3/FLAC, radia internetowe i podcasty", ["rhythmbox"]),
+    ("Multimedia", "gThumb (Zdjęcia)", "Szybka przeglądarka i prosta edycja zdjęć", ["gthumb"]),
+    ("Multimedia", "GIMP (Grafika)", "Zaawansowany edytor zdjęć i grafiki (XWayland)", ["gimp"]),
+    ("Multimedia", "Cheese (Kamera)", "Alternatywna apka kamery (poziomo)", ["cheese"]),
+
+    # Czytanie i biuro
+    ("Czytanie i biuro", "Foliate (E-booki)", "Świetny czytnik książek EPUB, MOBI i komiksów", ["foliate"]),
+    ("Czytanie i biuro", "Xournal++ (Notatki)", "Notatki odręczne i podpisywanie PDF palcem/rysikiem", ["xournalpp"]),
+    ("Czytanie i biuro", "AbiWord (Lekki Word)", "Bardzo szybki edytor DOCX/ODT na 1,5 GB RAM", ["abiword"]),
+    ("Czytanie i biuro", "Gnumeric (Lekki Excel)", "Bardzo szybki arkusz kalkulacyjny XLSX/ODS", ["gnumeric"]),
+    ("Czytanie i biuro", "LibreOffice (Writer+Calc)", "Pełny pakiet biurowy (cięższy, ~400 MB na eMMC)", ["libreoffice-writer", "libreoffice-calc", "libreoffice-l10n-pl"]),
+
+    # Internet i sieć
+    ("Internet", "Geary (Poczta)", "Lekki klient poczty e-mail IMAP (Gmail, WP, Onet)", ["geary"]),
+    ("Internet", "Transmission (Torrent)", "Lekki i szybki klient sieci BitTorrent", ["transmission-gtk"]),
+    ("Internet", "Remmina (Pulpit zdalny)", "Łączenie z Windows/Linux przez RDP, VNC i SSH", ["remmina", "remmina-plugin-rdp", "remmina-plugin-vnc"]),
+    ("Internet", "Liferea (Wiadomości RSS)", "Czytnik kanałów informacyjnych i blogów", ["liferea"]),
+    ("Internet", "Dino (Komunikator XMPP)", "Lekki, szyfrowany komunikator GTK", ["dino-im"]),
+
+    # Gry (sprawdzone na ARMv7 / Mali-400)
+    ("Gry", "Minetest (Luanti)", "Otwarty klon Minecrafta 3D (z obsługą dotyku)", ["minetest"]),
+    ("Gry", "OpenTTD", "Kultowa strategia transportowa z darmową grafiką", ["openttd", "openttd-opengfx"]),
+    ("Gry", "SuperTux", "Klasyczna platformówka 2D w stylu Mario", ["supertux"]),
+    ("Gry", "Pasjans (AisleRiot)", "Ponad 80 gier karcianych i pasjansów", ["aisleriot"]),
+    ("Gry", "Szachy", "Klasyczne szachy 2D/3D przeciwko komputerowi", ["gnome-chess", "gnuchess"]),
+    ("Gry", "Sudoku", "Łamigłówki Sudoku z podpowiedziami", ["gnome-sudoku"]),
+    ("Gry", "Mahjong", "Klasyczne układanie kamieni Mahjong", ["gnome-mahjongg"]),
+    ("Gry", "Saper (Mines)", "Klasyczny Saper pod ekran dotykowy", ["gnome-mines"]),
+    ("Gry", "DOSBox (Gry DOS)", "Emulator klasycznych gier z MS-DOS", ["dosbox"]),
+    ("Gry", "RetroArch", "Emulatory konsol retro (NES, SNES, GBA, PS1)", ["retroarch"]),
+
+    # System i konserwacja
+    ("System", "EarlyOOM (Anty-zwiecha)", "Pilnuje RAM-u, żeby tablet nigdy się nie zawiesił", ["earlyoom"]),
+    ("System", "Pakiety (GNOME PackageKit)", "Pełna przeglądarka wszystkich pakietów Debiana", ["gnome-packagekit"]),
+    ("System", "Synaptic", "Zaawansowany menedżer pakietów apt", ["synaptic"]),
+    ("System", "htop (Monitor w konsoli)", "Szybki podgląd CPU, RAM i procesów w terminalu", ["htop"]),
+]
+
+
+def get_installed_packages():
+    installed = set()
+    try:
+        out = subprocess.check_output(
+            ["dpkg-query", "-W", "-f=${Package}\t${db:Status-Status}\n"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        )
+        for line in out.splitlines():
+            parts = line.split("\t")
+            if len(parts) == 2 and parts[1] == "installed":
+                installed.add(parts[0])
+    except Exception:
+        pass
+    return installed
+
+
+def get_free_space_str():
+    try:
+        usage = shutil.disk_usage("/")
+        free_gb = usage.free / (1024 ** 3)
+        total_gb = usage.total / (1024 ** 3)
+        return f"Wolne na eMMC: {free_gb:.2f} / {total_gb:.2f} GB"
+    except Exception:
+        return ""
+
+
+class AppStoreWindow(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Aplikacje Tab E")
+        self.set_default_size(780, 1160)
+        self.connect("destroy", Gtk.main_quit)
+
+        self.installed = get_installed_packages()
+        self.busy = False
+        self.rows = []  # list of dicts with widgets & metadata
+
+        self._apply_css()
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.add(root)
+
+        # Header / quick tools bar
+        top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        top.get_style_context().add_class("top-bar")
+        root.pack_start(top, False, False, 0)
+
+        self.search_entry = Gtk.SearchEntry()
+        self.search_entry.set_placeholder_text("Szukaj aplikacji...")
+        self.search_entry.connect("search-changed", self.on_filter_changed)
+        top.pack_start(self.search_entry, True, True, 0)
+
+        self.update_btn = Gtk.Button(label="↻ Aktualizuj")
+        self.update_btn.connect("clicked", self.on_system_update)
+        top.pack_end(self.update_btn, False, False, 0)
+
+        self.clean_btn = Gtk.Button(label="🧹 Wyczyść")
+        self.clean_btn.connect("clicked", self.on_clean_emmc)
+        top.pack_end(self.clean_btn, False, False, 0)
+
+        # Options strip
+        opts = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        opts.get_style_context().add_class("opt-bar")
+        root.pack_start(opts, False, False, 0)
+
+        self.lean_chk = Gtk.CheckButton(label="Tryb lekki (oszczędzaj eMMC)")
+        self.lean_chk.set_active(True)
+        opts.pack_start(self.lean_chk, False, False, 0)
+
+        self.disk_label = Gtk.Label(label=get_free_space_str())
+        self.disk_label.set_xalign(1)
+        opts.pack_end(self.disk_label, True, True, 0)
+
+        # Category filter bar (horizontal scrollable buttons)
+        cat_scroll = Gtk.ScrolledWindow()
+        cat_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        cat_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        cat_box.get_style_context().add_class("cat-bar")
+        cat_scroll.add(cat_box)
+        root.pack_start(cat_scroll, False, False, 0)
+
+        self.active_cat = "Wszystkie"
+        self.cat_buttons = {}
+        categories = ["Wszystkie"] + list(dict.fromkeys(item[0] for item in CATALOG))
+        for cat in categories:
+            btn = Gtk.ToggleButton(label=cat)
+            btn.set_active(cat == "Wszystkie")
+            btn.connect("toggled", self.on_category_toggled, cat)
+            cat_box.pack_start(btn, False, False, 0)
+            self.cat_buttons[cat] = btn
+
+        # Scrollable catalog list
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.list_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.list_box.set_margin_start(10)
+        self.list_box.set_margin_end(10)
+        self.list_box.set_margin_top(8)
+        self.list_box.set_margin_bottom(8)
+        scroll.add(self.list_box)
+        root.pack_start(scroll, True, True, 0)
+
+        self._build_catalog_rows()
+
+        # Live log expander (auto-opens during apt operations)
+        self.log_expander = Gtk.Expander(label="Postęp instalacji (log apt)")
+        self.log_expander.set_margin_start(10)
+        self.log_expander.set_margin_end(10)
+        log_scroll = Gtk.ScrolledWindow()
+        log_scroll.set_min_content_height(150)
+        self.log_view = Gtk.TextView()
+        self.log_view.set_editable(False)
+        self.log_view.set_monospace(True)
+        self.log_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        self.log_buf = self.log_view.get_buffer()
+        log_scroll.add(self.log_view)
+        self.log_expander.add(log_scroll)
+        root.pack_start(self.log_expander, False, False, 4)
+
+        self.progress = Gtk.ProgressBar()
+        self.progress.set_show_text(True)
+        self.progress.set_text("Gotowe")
+        self.progress.set_margin_start(10)
+        self.progress.set_margin_end(10)
+        root.pack_start(self.progress, False, False, 4)
+
+        # Bottom batch action bar
+        bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        bottom.get_style_context().add_class("bottom-bar")
+        root.pack_end(bottom, False, False, 0)
+
+        self.install_sel_btn = Gtk.Button(label="Zainstaluj zaznaczone (0)")
+        self.install_sel_btn.get_style_context().add_class("btn-install")
+        self.install_sel_btn.set_sensitive(False)
+        self.install_sel_btn.connect("clicked", self.on_batch_install)
+        bottom.pack_start(self.install_sel_btn, True, True, 0)
+
+        self.remove_sel_btn = Gtk.Button(label="Usuń zaznaczone (0)")
+        self.remove_sel_btn.get_style_context().add_class("btn-remove")
+        self.remove_sel_btn.set_sensitive(False)
+        self.remove_sel_btn.connect("clicked", self.on_batch_remove)
+        bottom.pack_start(self.remove_sel_btn, True, True, 0)
+
+        self.show_all()
+
+    def _apply_css(self):
+        css = b"""
+        .top-bar, .bottom-bar { padding: 10px; }
+        .opt-bar, .cat-bar { padding: 4px 10px; }
+        .app-card {
+            border: 1px solid rgba(128, 128, 128, 0.25);
+            border-radius: 10px;
+            padding: 10px 12px;
+        }
+        .app-name { font-weight: bold; font-size: 15px; }
+        .app-desc { font-size: 13px; opacity: 0.85; }
+        .badge-ok { color: #2e7d32; font-weight: bold; font-size: 12px; }
+        .badge-no { opacity: 0.6; font-size: 12px; }
+        .btn-install { background: #1976d2; color: #ffffff; font-weight: bold; padding: 10px; }
+        .btn-remove { background: #c62828; color: #ffffff; font-weight: bold; padding: 10px; }
+        """
+        prov = Gtk.CssProvider()
+        prov.load_from_data(css)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+
+    def _is_entry_installed(self, pkgs):
+        return pkgs[0] in self.installed
+
+    def _build_catalog_rows(self):
+        for cat, name, desc, pkgs in CATALOG:
+            card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            card.get_style_context().add_class("app-card")
+
+            chk = Gtk.CheckButton()
+            chk.connect("toggled", self.on_selection_changed)
+            card.pack_start(chk, False, False, 0)
+
+            info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            title_lbl = Gtk.Label(label=name)
+            title_lbl.set_xalign(0)
+            title_lbl.get_style_context().add_class("app-name")
+
+            desc_lbl = Gtk.Label(label=desc)
+            desc_lbl.set_xalign(0)
+            desc_lbl.set_line_wrap(True)
+            desc_lbl.get_style_context().add_class("app-desc")
+
+            badge = Gtk.Label()
+            badge.set_xalign(0)
+
+            info.pack_start(title_lbl, False, False, 0)
+            info.pack_start(desc_lbl, False, False, 0)
+            info.pack_start(badge, False, False, 0)
+            card.pack_start(info, True, True, 0)
+
+            action_btn = Gtk.Button()
+            action_btn.set_valign(Gtk.Align.CENTER)
+            action_btn.connect("clicked", self.on_single_action, pkgs, name)
+            card.pack_end(action_btn, False, False, 0)
+
+            self.list_box.pack_start(card, False, False, 0)
+            entry = {
+                "cat": cat,
+                "name": name,
+                "desc": desc,
+                "pkgs": pkgs,
+                "card": card,
+                "chk": chk,
+                "badge": badge,
+                "btn": action_btn,
+            }
+            self.rows.append(entry)
+
+        self._refresh_row_states()
+
+    def _refresh_row_states(self):
+        self.installed = get_installed_packages()
+        self.disk_label.set_text(get_free_space_str())
+        for row in self.rows:
+            inst = self._is_entry_installed(row["pkgs"])
+            ctx = row["badge"].get_style_context()
+            ctx.remove_class("badge-ok")
+            ctx.remove_class("badge-no")
+            if inst:
+                row["badge"].set_text(f"✓ Zainstalowano  ({row['cat']})")
+                ctx.add_class("badge-ok")
+                row["btn"].set_label("Usuń")
+            else:
+                row["badge"].set_text(f"{row['cat']} • {', '.join(row['pkgs'])}")
+                ctx.add_class("badge-no")
+                row["btn"].set_label("Zainstaluj")
+            row["btn"].set_sensitive(not self.busy)
+            row["chk"].set_sensitive(not self.busy)
+        self.on_selection_changed(None)
+
+    def on_category_toggled(self, btn, cat):
+        if not btn.get_active():
+            if self.active_cat == cat:
+                btn.set_active(True)
+            return
+        self.active_cat = cat
+        for c, b in self.cat_buttons.items():
+            if c != cat and b.get_active():
+                b.set_active(False)
+        self.on_filter_changed(None)
+
+    def on_filter_changed(self, _widget):
+        query = self.search_entry.get_text().strip().lower()
+        for row in self.rows:
+            cat_ok = self.active_cat == "Wszystkie" or row["cat"] == self.active_cat
+            q_ok = (
+                not query
+                or query in row["name"].lower()
+                or query in row["desc"].lower()
+                or any(query in p.lower() for p in row["pkgs"])
+            )
+            row["card"].set_visible(cat_ok and q_ok)
+
+    def on_selection_changed(self, _widget):
+        to_install = []
+        to_remove = []
+        for row in self.rows:
+            if row["chk"].get_active():
+                if self._is_entry_installed(row["pkgs"]):
+                    to_remove.append(row)
+                else:
+                    to_install.append(row)
+        self.install_sel_btn.set_label(f"Zainstaluj zaznaczone ({len(to_install)})")
+        self.remove_sel_btn.set_label(f"Usuń zaznaczone ({len(to_remove)})")
+        self.install_sel_btn.set_sensitive(not self.busy and len(to_install) > 0)
+        self.remove_sel_btn.set_sensitive(not self.busy and len(to_remove) > 0)
+
+    def _set_busy(self, busy, status_text=""):
+        self.busy = busy
+        self.update_btn.set_sensitive(not busy)
+        self.clean_btn.set_sensitive(not busy)
+        for row in self.rows:
+            row["btn"].set_sensitive(not busy)
+            row["chk"].set_sensitive(not busy)
+        if status_text:
+            self.progress.set_text(status_text)
+        if busy:
+            self.log_expander.set_expanded(True)
+            GLib.timeout_add(120, self._pulse_progress)
+        else:
+            self.progress.set_fraction(0.0)
+            self._refresh_row_states()
+
+    def _pulse_progress(self):
+        if self.busy:
+            self.progress.pulse()
+            return True
+        return False
+
+    def _append_log(self, text):
+        end = self.log_buf.get_end_iter()
+        self.log_buf.insert(end, text)
+        mark = self.log_buf.create_mark(None, self.log_buf.get_end_iter(), False)
+        self.log_view.scroll_to_mark(mark, 0.0, False, 0.0, 0.0)
+
+    def _run_root_shell(self, shell_cmd, title):
+        if self.busy:
+            return
+        self.log_buf.set_text(f">>> {title}\n")
+        self._set_busy(True, title)
+
+        def worker():
+            cmd = [
+                "pkexec",
+                "env",
+                "DEBIAN_FRONTEND=noninteractive",
+                "sh",
+                "-c",
+                shell_cmd,
+            ]
+            try:
+                proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    bufsize=1,
+                )
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    GLib.idle_add(self._append_log, line)
+                rc = proc.wait()
+            except Exception as e:
+                GLib.idle_add(self._append_log, f"\nBłąd: {e}\n")
+                rc = 1
+
+            def done():
+                for row in self.rows:
+                    row["chk"].set_active(False)
+                if rc == 0:
+                    self._append_log("\n=== ZAKOŃCZONO POMYŚLNIE ===\n")
+                    self._set_busy(False, f"Gotowe: {title}")
+                else:
+                    self._append_log(f"\n=== ZAKOŃCZONO Z BŁĘDEM (kod {rc}) ===\n")
+                    self._set_busy(False, f"Błąd (kod {rc})")
+                return False
+
+            GLib.idle_add(done)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _apt_install_cmd(self, pkgs):
+        flags = "--no-install-recommends" if self.lean_chk.get_active() else ""
+        quoted = " ".join(shlex.quote(p) for p in pkgs)
+        return f"apt-get update && apt-get install -y {flags} {quoted}"
+
+    def _apt_remove_cmd(self, pkgs):
+        quoted = " ".join(shlex.quote(p) for p in pkgs)
+        return f"apt-get remove -y {quoted} && apt-get autoremove -y"
+
+    def on_single_action(self, _btn, pkgs, name):
+        if self._is_entry_installed(pkgs):
+            self._run_root_shell(self._apt_remove_cmd(pkgs), f"Usuwanie: {name}")
+        else:
+            self._run_root_shell(self._apt_install_cmd(pkgs), f"Instalowanie: {name}")
+
+    def on_batch_install(self, _btn):
+        pkgs = []
+        for row in self.rows:
+            if row["chk"].get_active() and not self._is_entry_installed(row["pkgs"]):
+                pkgs.extend(row["pkgs"])
+        if pkgs:
+            self._run_root_shell(self._apt_install_cmd(pkgs), f"Instalowanie ({len(pkgs)} pakietów)")
+
+    def on_batch_remove(self, _btn):
+        pkgs = []
+        for row in self.rows:
+            if row["chk"].get_active() and self._is_entry_installed(row["pkgs"]):
+                pkgs.extend(row["pkgs"])
+        if pkgs:
+            self._run_root_shell(self._apt_remove_cmd(pkgs), f"Usuwanie ({len(pkgs)} pakietów)")
+
+    def on_system_update(self, _btn):
+        self._run_root_shell("apt-get update && apt-get upgrade -y", "Aktualizacja systemu")
+
+    def on_clean_emmc(self, _btn):
+        self._run_root_shell(
+            "apt-get autoremove -y && apt-get clean && fstrim -v /",
+            "Czyszczenie eMMC i TRIM",
+        )
+
+
+if __name__ == "__main__":
+    win = AppStoreWindow()
+    Gtk.main()

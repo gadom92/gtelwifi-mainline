@@ -31,17 +31,20 @@ fi
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
 	build-essential dpkg-dev meson ninja-build pkg-config patchelf patch \
-	libyaml-dev libudev-dev libgnutls28-dev \
+	libyaml-dev libudev-dev libgnutls28-dev libdbus-1-dev \
 	python3-yaml python3-jinja2 python3-ply
 
-echo "=== [2/4] Patching & building libcamera (simple pipeline + sc7730-dcam) ==="
-mkdir -p "$WORK/libcamera"
-cd "$WORK/libcamera"
-apt-get source libcamera
-LC_DIR=$(find "$WORK/libcamera" -maxdepth 1 -mindepth 1 -type d -name 'libcamera-*' | head -n 1)
-cd "$LC_DIR"
+if [ -e /usr/local/lib/arm-linux-gnueabihf/libcamera.so.0.4 ] && cam --list 2>/dev/null | grep -q 'sc7730\|s5k4\|sr200\|/base/'; then
+	echo "=== [2/4] Patched libcamera already installed and detecting cameras, skipping rebuild ==="
+else
+	echo "=== [2/4] Patching & building libcamera (simple pipeline + sc7730-dcam) ==="
+	mkdir -p "$WORK/libcamera"
+	cd "$WORK/libcamera"
+	apt-get source libcamera
+	LC_DIR=$(find "$WORK/libcamera" -maxdepth 1 -mindepth 1 -type d -name 'libcamera-*' | head -n 1)
+	cd "$LC_DIR"
 
-python3 - <<'PYEOF'
+	python3 - <<'PYEOF'
 import pathlib, re, sys
 
 p = pathlib.Path("src/libcamera/pipeline/simple/simple.cpp")
@@ -61,28 +64,29 @@ p.write_text(text)
 print("  -> Added:", new_line.strip())
 PYEOF
 
-meson setup build \
-	-Dprefix=/usr \
-	-Dlibdir=lib/arm-linux-gnueabihf \
-	-Dbuildtype=release \
-	-Dwerror=false \
-	-Dpipelines=simple \
-	-Dipas= \
-	-Dcam=disabled \
-	-Dqcam=disabled \
-	-Dlc-compliance=disabled \
-	-Dpycamera=disabled \
-	-Dgstreamer=disabled \
-	-Ddocumentation=disabled \
-	-Dtracing=disabled \
-	-Dtest=false
+	meson setup build \
+		-Dprefix=/usr \
+		-Dlibdir=lib/arm-linux-gnueabihf \
+		-Dbuildtype=release \
+		-Dwerror=false \
+		-Dpipelines=simple \
+		-Dipas= \
+		-Dcam=disabled \
+		-Dqcam=disabled \
+		-Dlc-compliance=disabled \
+		-Dpycamera=disabled \
+		-Dgstreamer=disabled \
+		-Ddocumentation=disabled \
+		-Dtracing=disabled \
+		-Dtest=false
 
-ninja -C build -j2
-DESTDIR="$WORK/stage-libcamera" meson install -C build --no-rebuild
+	ninja -C build -j2
+	DESTDIR="$WORK/stage-libcamera" meson install -C build --no-rebuild
 
-sudo mkdir -p /usr/local/lib/arm-linux-gnueabihf
-sudo cp -a "$WORK/stage-libcamera/usr/lib/arm-linux-gnueabihf"/libcamera*.so* /usr/local/lib/arm-linux-gnueabihf/
-sudo ldconfig
+	sudo mkdir -p /usr/local/lib/arm-linux-gnueabihf
+	sudo cp -a "$WORK/stage-libcamera/usr/lib/arm-linux-gnueabihf"/libcamera*.so* /usr/local/lib/arm-linux-gnueabihf/
+	sudo ldconfig
+fi
 
 echo "=== Testing libcamera detection ==="
 cam --list || true

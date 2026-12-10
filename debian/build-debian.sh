@@ -231,6 +231,10 @@ sudo mkdir -p "$ROOTFS/etc/modprobe.d"
 echo 'options brcmfmac feature_disable=0x2000' | sudo tee "$ROOTFS/etc/modprobe.d/brcmfmac.conf" >/dev/null
 echo 'options s5k4ecgx still_modes=1 preview_af_ms=1500' | sudo tee "$ROOTFS/etc/modprobe.d/s5k4ecgx.conf" >/dev/null
 
+# Disable Wi-Fi power save in NetworkManager (fixes severe SDIO throughput stalls on BCM43430A1)
+sudo mkdir -p "$ROOTFS/etc/NetworkManager/conf.d"
+printf '[connection]\nwifi.powersave = 2\n' | sudo tee "$ROOTFS/etc/NetworkManager/conf.d/wifi-powersave-off.conf" >/dev/null
+
 # eMMC mq-deadline & VM/ZRAM tuning for 1.5 GB RAM
 cat <<'EOF' | sudo tee "$ROOTFS/etc/udev/rules.d/60-gtel3g-emmc.rules" >/dev/null
 ACTION=="add|change", KERNEL=="mmcblk0", ATTR{queue/scheduler}="mq-deadline", ATTR{queue/read_ahead_kb}="128", ATTR{queue/add_random}="0", ATTR{queue/iostats}="0"

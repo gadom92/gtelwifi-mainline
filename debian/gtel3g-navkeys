@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Lightweight hardware navigation key mapper for Samsung Galaxy Tab E 9.6 (Phosh).
+
+Passively listens to SM-T561/SM-T560 physical navigation keys via /dev/input/event*
+(without grabbing the touchscreen) and emits standard Wayland/Phosh shortcuts
+through a virtual /dev/uinput keyboard:
+
+  - Home (KEY_HOMEPAGE=172):
+      short press -> Super_L (toggle Phosh Overview / return to desktop)
+      long press  -> toggle Squeekboard on-screen keyboard
+  - Left capacitive key (KEY_APPSELECT=580):
+      short press -> Alt+Tab (switch recent applications)
+      long press  -> Super_L (show all open apps / Overview)
+  - Right capacitive key (KEY_BACK=158):
+      short press -> Escape (back/close in dialogs, games, menus; native XF86Back
+                     continues to work in browsers without double-back)
+      long press  -> Alt+Left (standard GTK/browser Back)
+"""
+
+import fcntl
+import glob
+import os
+import select
+import struct
+import subprocess
+import sys
+import time
+
+# Linux input constants
+EV_SYN = 0x00
+EV_KEY = 0x01
+SYN_REPORT = 0x00
+
+# Incoming hardware keycodes on Samsung Galaxy Tab E 9.6
+HW_BACK = 158       # KEY_BACK (zinitix capacitive right key)
+HW_HOMEPAGE = 172   # KEY_HOMEPAGE (sc8830-keypad physical center button)
+HW_APPSELECT = 580  # KEY_APPSELECT (zinitix capacitive left key)
+WATCH_CODES = {HW_BACK, HW_HOMEPAGE, HW_APPSELECT}
+
+# Outgoing standard keyboard keycodes
+KEY_ESC = 1
+KEY_TAB = 15
+KEY_LEFTALT = 56
+KEY_LEFT = 105
+KEY_LEFTMETA = 125
+
+# uinput ioctls (arch-independent modern UI_DEV_SETUP)
+UI_DEV_CREATE = 0x5501
+UI_DEV_DESTROY = 0x5502
+UI_DEV_SETUP = 0x405C5503  # _IOW('U', 3, struct uinput_setup [92 bytes])
+UI_SET_EVBIT = 0x40045564
+UI_SET_KEYBIT = 0x40045565
+
+EVENT_FMT = "llHHi"
+EVENT_SIZE = struct.calcsize(EVENT_FMT)
+LONG_PRESS_SEC = 0.45
+DEVICE_NAME = "gtel3g-navkeys"
+
+
+def create_uinput_keyboard():
+    fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+    fcntl.ioctl(fd, UI_SET_EVBIT, EV_KEY)
+    fcntl.ioctl(fd, UI_SET_EVBIT, EV_SYN)
+    # Register only the 5 navigation keys (like a hardware keypad, not a full
+    # typing keyboard, so Phosh keeps auto-showing squeekboard on text fields)
+    for code in (KEY_ESC, KEY_TAB, KEY_LEFTALT, KEY_LEFT, KEY_LEFTMETA):
+        fcntl.ioctl(fd, UI_SET_KEYBIT, code)
+
+    # struct uinput_setup { struct input_id(4*u16); char name[80]; u32 ff_effects_max; }
+    setup = struct.pack("HHHH80sI", 0x03, 0x1D6B, 0x5610, 1, DEVICE_NAME.encode("ascii"), 0)
+    fcntl.ioctl(fd, UI_DEV_SETUP, setup)
+    fcntl.ioctl(fd, UI_DEV_CREATE)
+    return fd
+
+
+def emit_event(ufd, ev_type, code, value):
+    os.write(ufd, struct.pack(EVENT_FMT, 0, 0, ev_type, code, value))
+
+
+def send_combo(ufd, codes):
+    for c in codes:
+        emit_event(ufd, EV_KEY, c, 1)
+    emit_event(ufd, EV_SYN, SYN_REPORT, 0)
+    time.sleep(0.03)
+    for c in reversed(codes):
+        emit_event(ufd, EV_KEY, c, 0)
+    emit_event(ufd, EV_SYN, SYN_REPORT, 0)
+
+
+def toggle_osk():
+    cmd = (
+        "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus; "
+        "export DBUS_SESSION_BUS_ADDRESS; "
+        "vis=$(busctl --user get-property sm.puri.OSK0 /sm/puri/OSK0 sm.puri.OSK0 Visible 2>/dev/null || echo 'b false'); "
+        "if [ \"$vis\" = 'b true' ]; then "
+        "  busctl --user call sm.puri.OSK0 /sm/puri/OSK0 sm.puri.OSK0 SetVisible b false; "
+        "else "
+        "  busctl --user call sm.puri.OSK0 /sm/puri/OSK0 sm.puri.OSK0 SetVisible b true; "
+        "fi"
+    )
+    subprocess.Popen(["su", "-s", "/bin/sh", "tab", "-c", cmd], start_new_session=True)
+
+
+def open_input_devices():
+    fds = {}
+    for path in sorted(glob.glob("/dev/input/event*")):
+        ev_name = os.path.basename(path)
+        name_path = f"/sys/class/input/{ev_name}/device/name"
+        try:
+            with open(name_path, "r", encoding="utf-8", errors="ignore") as nf:
+                dev_name = nf.read().strip()
+        except OSError:
+            dev_name = ""
+        if dev_name == DEVICE_NAME:
+            continue
+        # Only watch the keypad & touchscreen (ignore unrelated devices)
+        low = dev_name.lower()
+        if any(k in low for k in ("keypad", "zinitix", "bt554", "touch", "tsp")):
+            try:
+                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                fds[fd] = (path, dev_name)
+            except OSError:
+                pass
+    return fds
+
+
+def handle_key(ufd, code, duration):
+    long_press = duration >= LONG_PRESS_SEC
+    if code == HW_HOMEPAGE:
+        if long_press:
+            toggle_osk()
+        else:
+            send_combo(ufd, [KEY_LEFTMETA])
+    elif code == HW_APPSELECT:
+        if long_press:
+            send_combo(ufd, [KEY_LEFTMETA])
+        else:
+            send_combo(ufd, [KEY_LEFTALT, KEY_TAB])
+    elif code == HW_BACK:
+        if long_press:
+            send_combo(ufd, [KEY_LEFTALT, KEY_LEFT])
+        else:
+            send_combo(ufd, [KEY_ESC])
+
+
+def main():
+    ufd = create_uinput_keyboard()
+    time.sleep(0.2)
+    fds = open_input_devices()
+    if not fds:
+        sys.stderr.write("gtel3g-navkeys: no keypad/touchscreen input devices found\n")
+        sys.exit(1)
+
+    for path, name in fds.values():
+        sys.stderr.write(f"gtel3g-navkeys: watching {path} ({name})\n")
+
+    pressed_at = {}
+    try:
+        while True:
+            rlist, _, _ = select.select(list(fds.keys()), [], [], 1.0)
+            for fd in rlist:
+                try:
+                    data = os.read(fd, EVENT_SIZE * 64)
+                except BlockingIOError:
+                    continue
+                except OSError:
+                    continue
+                for off in range(0, len(data) - (len(data) % EVENT_SIZE), EVENT_SIZE):
+                    _, _, ev_type, code, value = struct.unpack_from(EVENT_FMT, data, off)
+                    if ev_type != EV_KEY or code not in WATCH_CODES:
+                        continue
+                    now = time.monotonic()
+                    if value == 1:
+                        pressed_at[code] = now
+                    elif value == 0:
+                        t0 = pressed_at.pop(code, now)
+                        handle_key(ufd, code, now - t0)
+    finally:
+        for fd in fds:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            fcntl.ioctl(ufd, UI_DEV_DESTROY)
+            os.close(ufd)
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    main()

@@ -20,13 +20,20 @@ from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 # (category, display_name, description, [apt packages])
 CATALOG = [
     # --- PODSTAWOWE ---
+    ("Podstawowe", "⭐ Thunar (Pliki GTK3)", "Lekki menedżer plików GTK 3 — dużo szybszy od Nautilusa", ["thunar"]),
+    ("Podstawowe", "⭐ Portfolio (Pliki Phosh)", "Ultralekki menedżer plików pisany specjalnie pod Phosh", ["portfolio-filemanager"]),
+    ("Podstawowe", "⭐ Foot (Terminal)", "Najlżejszy natywny terminal Wayland (kilka MB RAM)", ["foot"]),
+    ("Podstawowe", "⭐ Xfce4 Terminal", "Klasyczny terminal GTK 3 z wygodnym kopiuj/wklej palcem", ["xfce4-terminal"]),
+    ("Podstawowe", "⭐ Valent (Łącznik PC/Tel)", "Schowek, powiadomienia i pliki z PC/telefonu (GTK/Phosh)", ["valent"]),
+    ("Podstawowe", "KDE Connect", "Alternatywna integracja schowka i plików z telefonem/PC", ["kdeconnect"]),
+    ("Podstawowe", "Syncthing", "Cicha synchronizacja plików w tle między urządzeniami", ["syncthing"]),
     ("Podstawowe", "Kalkulator", "Lekki kalkulator zwykły i naukowy", ["gnome-calculator"]),
     ("Podstawowe", "Galculator", "Błyskawiczny, ultralekki kalkulator GTK", ["galculator"]),
     ("Podstawowe", "Zegar i budzik", "Budziki, stoper, minutnik i zegary świata", ["gnome-clocks"]),
     ("Podstawowe", "Kalendarz", "Kalendarz z obsługą kont online", ["gnome-calendar"]),
     ("Podstawowe", "Kontakty", "Książka adresowa i synchronizacja kontaktów", ["gnome-contacts"]),
     ("Podstawowe", "Edytor tekstu", "Prosty notatnik i edytor plików tekstowych", ["gnome-text-editor"]),
-    ("Podstawowe", "Mousepad", "Ekstremalnie szybki lekki notatnik", ["mousepad"]),
+    ("Podstawowe", "Mousepad", "Ekstremalnie szybki lekki notatnik GTK 3", ["mousepad"]),
     ("Podstawowe", "Pogoda", "Prognoza pogody na dziś i tydzień", ["gnome-weather"]),
     ("Podstawowe", "Mapy GNOME", "Przeglądarka map OpenStreetMap", ["gnome-maps"]),
     ("Podstawowe", "Dyktafon", "Nagrywanie notatek głosowych z mikrofonu", ["gnome-sound-recorder"]),
@@ -38,17 +45,22 @@ CATALOG = [
     ("Podstawowe", "Przeglądarka czcionek", "Podgląd i instalacja fontów", ["gnome-font-viewer"]),
 
     # --- MULTIMEDIA ---
+    ("Multimedia", "⭐ imv (Zdjęcia GLES)", "Błyskawiczna przeglądarka zdjęć Wayland/GLES (zamiast Loupe)", ["imv"]),
+    ("Multimedia", "⭐ Kodi (Centrum Media)", "Pełnoekranowe centrum wideo na GLES 2.0 (skórka Estuary Touch)", ["kodi"]),
+    ("Multimedia", "⭐ Goodvibes (Radio GTK3)", "Lekkie radio internetowe GTK 3 (lżejsze od Shortwave)", ["goodvibes"]),
+    ("Multimedia", "⭐ Lollypop (Muzyka)", "Nowoczesny, dotykowy odtwarzacz muzyki GTK 3 / Phosh", ["lollypop"]),
+    ("Multimedia", "⭐ Audacious (Muzyka)", "Ultralekki odtwarzacz MP3/FLAC w stylu Winampa", ["audacious"]),
+    ("Multimedia", "⭐ Kasts (Podcasty)", "Dotykowy odtwarzacz podcastów (Qt/Kirigami)", ["kasts"]),
+    ("Multimedia", "gPodder (Podcasty GTK3)", "Lekki menedżer i pobieracz podcastów GTK 3", ["gpodder"]),
     ("Multimedia", "Celluloid (Wideo)", "Lekki, dotykowy odtwarzacz filmów oparty na mpv", ["celluloid"]),
     ("Multimedia", "VLC Media Player", "Uniwersalny odtwarzacz wideo, strumieni i radia", ["vlc"]),
     ("Multimedia", "SMPlayer", "Rozbudowany odtwarzacz filmów z napisami", ["smplayer"]),
-    ("Multimedia", "Audacious (Muzyka)", "Ultralekki odtwarzacz MP3/FLAC w stylu Winampa", ["audacious"]),
     ("Multimedia", "Rhythmbox (Muzyka)", "Odtwarzacz muzyki, radia i podcastów", ["rhythmbox"]),
-    ("Multimedia", "Lollypop (Muzyka)", "Nowoczesny, dotykowy odtwarzacz muzyki GTK", ["lollypop"]),
-    ("Multimedia", "Shortwave (Radio)", "Tysiące stacji radia internetowego z całego świata", ["shortwave"]),
+    ("Multimedia", "Shortwave (Radio)", "Tysiące stacji radia internetowego (GTK 4)", ["shortwave"]),
     ("Multimedia", "Audacity", "Edytor i rejestrator ścieżek audio", ["audacity"]),
     ("Multimedia", "SoundConverter", "Szybka konwersja plików MP3, OGG, FLAC, WAV", ["soundconverter"]),
     ("Multimedia", "Mikser dźwięku (Pavucontrol)", "Dokładna kontrola głośności aplikacji i urządzeń", ["pavucontrol"]),
-    ("Multimedia", "gThumb (Zdjęcia)", "Szybka przeglądarka i prosta edycja zdjęć", ["gthumb"]),
+    ("Multimedia", "gThumb (Zdjęcia)", "Szybka przeglądarka i prosta edycja zdjęć GTK 3", ["gthumb"]),
     ("Multimedia", "Shotwell (Album)", "Organizator kolekcji zdjęć i import z USB/SD", ["shotwell"]),
     ("Multimedia", "MyPaint (Rysowanie)", "Lekki program do malowania palcem lub rysikiem", ["mypaint"]),
     ("Multimedia", "KolourPaint", "Prosty i szybki edytor grafiki w stylu Painta", ["kolourpaint"]),
@@ -57,34 +69,41 @@ CATALOG = [
     ("Multimedia", "Cheese (Kamera)", "Alternatywna apka kamery (poziomo)", ["cheese"]),
 
     # --- INTERNET ---
-    ("Internet", "GNOME Web (Epiphany)", "Lekka, dotykowa przeglądarka dopasowana do Phosh", ["epiphany-browser"]),
+    ("Internet", "⭐ Firefox Mobile UI", "Większe, dotykowe paski i karty w Firefox ESR pod Phosh", ["mobile-config-firefox"]),
+    ("Internet", "⭐ Badwolf (Lekka przegl.)", "Bardzo lekka przeglądarka GTK 3 + WebKitGTK (mało RAM)", ["badwolf"]),
+    ("Internet", "⭐ Geary (Poczta Phosh)", "Lekki klient poczty GTK 3 świetnie dopasowany do Phosh", ["geary"]),
+    ("Internet", "⭐ Telegram Desktop", "Oficjalny komunikator Telegram (natywny Wayland)", ["telegram-desktop"]),
+    ("Internet", "⭐ Alligator (RSS)", "Dotykowy czytnik wiadomości RSS (Qt/Kirigami)", ["alligator"]),
+    ("Internet", "⭐ Liferea (RSS GTK3)", "Lekki czytnik kanałów informacyjnych i blogów GTK 3", ["liferea"]),
+    ("Internet", "⭐ Remmina (Pulpit zdalny)", "Łączenie z Windows/Linux przez RDP, VNC i SSH (GTK 3)", ["remmina", "remmina-plugin-rdp", "remmina-plugin-vnc"]),
+    ("Internet", "⭐ Moonlight (Streaming PC)", "Streaming pulpitu i gier z komputera (720p H.264)", ["moonlight-qt"]),
+    ("Internet", "GNOME Web (Epiphany)", "Dotykowa przeglądarka dopasowana do Phosh", ["epiphany-browser"]),
     ("Internet", "Falkon", "Lekka przeglądarka z wbudowanym blokerem reklam", ["falkon"]),
     ("Internet", "NetSurf", "Ekstremalnie szybka przeglądarka na minimalny RAM", ["netsurf-gtk"]),
-    ("Internet", "Geary (Poczta)", "Lekki klient poczty IMAP (Gmail, WP, Onet)", ["geary"]),
     ("Internet", "Claws Mail", "Błyskawiczny, lekki klient poczty e-mail", ["claws-mail"]),
     ("Internet", "Thunderbird", "Pełny klient poczty i kalendarza (cięższy)", ["thunderbird"]),
     ("Internet", "Transmission (Torrent)", "Lekki i szybki klient sieci BitTorrent", ["transmission-gtk"]),
     ("Internet", "Deluge (Torrent)", "Alternatywny klient BitTorrent z wtyczkami", ["deluge-gtk"]),
     ("Internet", "uGet (Pobieranie)", "Menedżer pobierania dużych plików z wznawianiem", ["uget"]),
-    ("Internet", "Remmina (Pulpit zdalny)", "Łączenie z Windows/Linux przez RDP, VNC i SSH", ["remmina", "remmina-plugin-rdp", "remmina-plugin-vnc"]),
     ("Internet", "FileZilla (FTP/SFTP)", "Wygodny klient FTP i SFTP do serwerów", ["filezilla"]),
-    ("Internet", "Liferea (Wiadomości RSS)", "Czytnik kanałów informacyjnych i blogów", ["liferea"]),
     ("Internet", "Dino (XMPP)", "Lekki, nowoczesny i szyfrowany komunikator GTK", ["dino-im"]),
     ("Internet", "Pidgin", "Klasyczny wieloprotokołowy komunikator", ["pidgin"]),
     ("Internet", "HexChat (IRC)", "Lekki klient sieci czatowych IRC", ["hexchat"]),
 
     # --- CZYTANIE I BIURO ---
+    ("Czytanie i biuro", "⭐ KOReader (GitHub armhf)", "Bezkonkurencyjny czytnik PDF/EPUB/DJVU/CBZ na dotyk (GLES 2.0!)", ["__koreader__"]),
+    ("Czytanie i biuro", "⭐ qpdfview (Lekki PDF)", "Błyskawiczny czytnik PDF z zakładkami (Qt)", ["qpdfview"]),
+    ("Czytanie i biuro", "⭐ Xournal++ (Notatki)", "Notatki odręczne i podpisywanie PDF palcem/rysikiem (GTK 3)", ["xournalpp"]),
+    ("Czytanie i biuro", "⭐ MComix (Komiksy)", "Wygodny czytnik komiksów CBZ, CBR i archiwów zdjęć (GTK 3)", ["mcomix"]),
+    ("Czytanie i biuro", "⭐ Zim (Notatki Wiki)", "Lekka baza wiedzy i powiązane notatki offline (GTK 3)", ["zim"]),
     ("Czytanie i biuro", "Foliate (E-booki)", "Nowoczesny czytnik książek EPUB, MOBI i komiksów", ["foliate"]),
     ("Czytanie i biuro", "FBReader (E-booki)", "Ultralekki i szybki czytnik EPUB / FB2 / MOBI", ["fbreader"]),
-    ("Czytanie i biuro", "MComix (Komiksy)", "Wygodny czytnik komiksów CBZ, CBR i archiwów zdjęć", ["mcomix"]),
-    ("Czytanie i biuro", "Xournal++ (Notatki)", "Notatki odręczne i podpisywanie PDF palcem/rysikiem", ["xournalpp"]),
     ("Czytanie i biuro", "PDF Arranger", "Łączenie, dzielenie, obracanie i przycinanie PDF", ["pdfarranger"]),
     ("Czytanie i biuro", "AbiWord (Lekki Word)", "Bardzo szybki edytor DOCX/ODT na 1,5 GB RAM", ["abiword"]),
     ("Czytanie i biuro", "Gnumeric (Lekki Excel)", "Bardzo szybki arkusz kalkulacyjny XLSX/ODS", ["gnumeric"]),
     ("Czytanie i biuro", "LibreOffice Writer", "Pełny edytor dokumentów Word/ODT (po polsku)", ["libreoffice-writer", "libreoffice-l10n-pl"]),
     ("Czytanie i biuro", "LibreOffice Calc", "Pełny arkusz kalkulacyjny Excel/ODS (po polsku)", ["libreoffice-calc", "libreoffice-l10n-pl"]),
     ("Czytanie i biuro", "LibreOffice Impress", "Tworzenie i odtwarzanie prezentacji PPTX/ODP", ["libreoffice-impress", "libreoffice-l10n-pl"]),
-    ("Czytanie i biuro", "Zim (Notatki Wiki)", "Osobista baza wiedzy i powiązane notatki offline", ["zim"]),
     ("Czytanie i biuro", "CherryTree", "Hierarchiczny notatnik z formatowaniem i zdjęciami", ["cherrytree"]),
     ("Czytanie i biuro", "Osmo (Organizer)", "Ultralekki terminarz, zadania i notatki", ["osmo"]),
     ("Czytanie i biuro", "HomeBank (Finanse)", "Proste zarządzanie domowym budżetem i wydatkami", ["homebank"]),
@@ -102,10 +121,10 @@ CATALOG = [
     ("Edukacja", "Kiwix (Wikipedia offline)", "Przeglądanie pobranej Wikipedii bez internetu", ["kiwix"]),
 
     # --- GRY ---
+    ("Gry", "⭐ OpenTTD", "Kultowa strategia transportowa z darmową grafiką (SDL2)", ["openttd", "openttd-opengfx"]),
+    ("Gry", "⭐ Battle for Wesnoth", "Kultowa strategia turowa fantasy — świetna na 9,6\"!", ["wesnoth"]),
     ("Gry", "Minetest (Luanti)", "Otwarty klon Minecrafta 3D z obsługą dotyku", ["minetest"]),
-    ("Gry", "OpenTTD", "Kultowa strategia transportowa z darmową grafiką", ["openttd", "openttd-opengfx"]),
     ("Gry", "Simutrans", "Rozbudowany symulator sieci transportowej", ["simutrans"]),
-    ("Gry", "Battle for Wesnoth", "Kultowa strategia turowa fantasy (świetna na tablet!)", ["wesnoth"]),
     ("Gry", "Freeciv", "Klasyczna strategia w stylu Civilization", ["freeciv-client-gtk3"]),
     ("Gry", "Widelands", "Strategia ekonomiczna inspirowana The Settlers II", ["widelands"]),
     ("Gry", "Endless Sky", "Handel, eksploracja i bitwy kosmiczne 2D", ["endless-sky"]),
@@ -134,9 +153,10 @@ CATALOG = [
     ("Gry", "gBrainy", "Trening mózgu: zagadki logiczne, pamięć i matematyka", ["gbrainy"]),
 
     # --- EMULATORY I RETRO ---
-    ("Retro i emulatory", "RetroArch", "Kombajn emulatorów: NES, SNES, GBA, PS1, Sega", ["retroarch"]),
-    ("Retro i emulatory", "ScummVM", "Klasyczne przygodówki point-and-click (idealne na dotyk!)", ["scummvm"]),
-    ("Retro i emulatory", "DOSBox", "Emulator klasycznych gier i programów z MS-DOS", ["dosbox"]),
+    ("Retro i emulatory", "⭐ RetroArch", "Kombajn emulatorów GLES 2.0: NES, SNES, GBA, PS1, Sega", ["retroarch"]),
+    ("Retro i emulatory", "⭐ ScummVM", "Klasyczne przygodówki point-and-click — idealne na dotyk!", ["scummvm"]),
+    ("Retro i emulatory", "⭐ DOSBox Staging", "Nowoczesny, płynny emulator gier MS-DOS (SDL2/Wayland)", ["dosbox-staging"]),
+    ("Retro i emulatory", "DOSBox (Klasyczny)", "Klasyczny emulator gier MS-DOS", ["dosbox"]),
     ("Retro i emulatory", "mGBA (Game Boy Advance)", "Szybki, dokładny emulator Game Boy / GBC / GBA", ["mgba-qt"]),
     ("Retro i emulatory", "Mednafen", "Wieloplatformowy emulator (PS1, SNES, GBA, Sega)", ["mednafen"]),
     ("Retro i emulatory", "Freedoom + Doom", "Klasyczny silnik Doom z pełną darmową kampanią", ["chocolate-doom", "freedoom"]),
@@ -145,7 +165,7 @@ CATALOG = [
     ("Retro i emulatory", "Hatari (Atari ST)", "Emulator komputerów Atari ST / STE / Falcon", ["hatari"]),
 
     # --- PROGRAMOWANIE I NARZĘDZIA ---
-    ("Narzędzia", "Geany (IDE / Kod)", "Ultraszybki edytor kodu dla Pythona, C, HTML, JS", ["geany"]),
+    ("Narzędzia", "⭐ Geany (IDE / Kod GTK3)", "Ultraszybki edytor kodu dla Pythona, C, HTML, JS", ["geany"]),
     ("Narzędzia", "Thonny (Python)", "Przyjazne środowisko do nauki i pisania w Pythonie", ["thonny"]),
     ("Narzędzia", "Meld (Diff)", "Wizualne porównywanie i scalanie plików tekstowych", ["meld"]),
     ("Narzędzia", "DB Browser for SQLite", "Graficzna przeglądarka i edytor baz SQLite", ["sqlitebrowser"]),
@@ -156,7 +176,8 @@ CATALOG = [
     ("Narzędzia", "Wireshark", "Analizator pakietów i ruchu sieciowego", ["wireshark"]),
 
     # --- SYSTEM ---
-    ("System", "EarlyOOM (Anty-zwiecha)", "Pilnuje RAM-u, żeby tablet nigdy się nie zawiesił", ["earlyoom"]),
+    ("System", "⭐ Qt5 + Qt6 Wayland", "Natywne uruchamianie aplikacji Qt na Wayland (bez XWayland!)", ["qtwayland5", "qt6-wayland"]),
+    ("System", "⭐ EarlyOOM (Anty-zwiecha)", "Pilnuje RAM-u, żeby tablet nigdy się nie zawiesił", ["earlyoom"]),
     ("System", "Pakiety (GNOME PackageKit)", "Pełna przeglądarka wszystkich pakietów Debiana", ["gnome-packagekit"]),
     ("System", "Synaptic", "Zaawansowany menedżer pakietów apt", ["synaptic"]),
     ("System", "htop", "Szybki monitor CPU, RAM i procesów w terminalu", ["htop"]),
@@ -221,10 +242,12 @@ class AppStoreWindow(Gtk.Window):
         self.busy = False
         self.rows = []
 
-        # Filter catalog to packages that exist in apt cache (or are already installed)
+        # Filter catalog to packages that exist in apt cache (or are already installed / special)
         self.catalog = []
         for cat, name, desc, pkgs in CATALOG:
-            if not self.available or pkgs[0] in self.available or pkgs[0] in self.installed:
+            if pkgs == ["__koreader__"]:
+                self.catalog.append((cat, name, desc, pkgs))
+            elif not self.available or pkgs[0] in self.available or pkgs[0] in self.installed:
                 valid_pkgs = [p for p in pkgs if not self.available or p in self.available or p in self.installed]
                 if valid_pkgs:
                     self.catalog.append((cat, name, desc, valid_pkgs))
@@ -276,12 +299,17 @@ class AppStoreWindow(Gtk.Window):
         self.active_cat = "Wszystkie"
         self.cat_buttons = {}
         cat_counts = {}
+        star_count = 0
         for item in self.catalog:
             cat_counts[item[0]] = cat_counts.get(item[0], 0) + 1
-        categories = ["Wszystkie", "Zainstalowane"] + list(cat_counts.keys())
+            if item[1].startswith("⭐"):
+                star_count += 1
+        categories = ["Wszystkie", "⭐ Polecane", "Zainstalowane"] + list(cat_counts.keys())
         for cat in categories:
             if cat == "Wszystkie":
                 lbl = f"Wszystkie ({len(self.catalog)})"
+            elif cat == "⭐ Polecane":
+                lbl = f"⭐ Polecane ({star_count})"
             elif cat == "Zainstalowane":
                 lbl = "Zainstalowane"
             else:
@@ -368,6 +396,8 @@ class AppStoreWindow(Gtk.Window):
         )
 
     def _is_entry_installed(self, pkgs):
+        if pkgs[0] == "__koreader__":
+            return "koreader" in self.installed
         return pkgs[0] in self.installed or (pkgs[0] == "minetest" and "luanti" in self.installed)
 
     def _build_catalog_rows(self):
@@ -434,7 +464,8 @@ class AppStoreWindow(Gtk.Window):
                 ctx.add_class("badge-ok")
                 row["btn"].set_label("Usuń")
             else:
-                row["badge"].set_text(f"{row['cat']} • {', '.join(row['pkgs'])}")
+                pkg_label = "GitHub .deb armhf" if row["pkgs"] == ["__koreader__"] else ", ".join(row["pkgs"])
+                row["badge"].set_text(f"{row['cat']} • {pkg_label}")
                 ctx.add_class("badge-no")
                 row["btn"].set_label("Zainstaluj")
             row["btn"].set_sensitive(not self.busy)
@@ -460,6 +491,8 @@ class AppStoreWindow(Gtk.Window):
         for row in self.rows:
             if self.active_cat == "Wszystkie":
                 cat_ok = True
+            elif self.active_cat == "⭐ Polecane":
+                cat_ok = row["name"].startswith("⭐")
             elif self.active_cat == "Zainstalowane":
                 cat_ok = self._is_entry_installed(row["pkgs"])
             else:
@@ -562,11 +595,29 @@ class AppStoreWindow(Gtk.Window):
 
     def _apt_install_cmd(self, pkgs):
         flags = "--no-install-recommends" if self.lean_chk.get_active() else ""
-        quoted = " ".join(shlex.quote(p) for p in pkgs)
-        return f"apt-get update && apt-get install -y {flags} {quoted}"
+        want_koreader = "__koreader__" in pkgs
+        apt_pkgs = [p for p in pkgs if p != "__koreader__"]
+        steps = ["set -e"]
+        if apt_pkgs or want_koreader:
+            steps.append("apt-get update")
+        if apt_pkgs:
+            quoted = " ".join(shlex.quote(p) for p in apt_pkgs)
+            steps.append(f"apt-get install -y {flags} {quoted}")
+        if want_koreader:
+            steps.append(
+                'URL=$(python3 -c "import json,urllib.request;'
+                'd=json.loads(urllib.request.urlopen(\'https://api.github.com/repos/koreader/koreader/releases/latest\').read());'
+                'print(next(a[\'browser_download_url\'] for a in d[\'assets\'] if a[\'name\'].endswith(\'armhf.deb\')))") && '
+                'echo "Pobieranie KOReader: $URL" && '
+                'curl -fL "$URL" -o /tmp/koreader-armhf.deb && '
+                'apt-get install -y /tmp/koreader-armhf.deb && '
+                'rm -f /tmp/koreader-armhf.deb'
+            )
+        return " && ".join(steps)
 
     def _apt_remove_cmd(self, pkgs):
-        quoted = " ".join(shlex.quote(p) for p in pkgs)
+        real_pkgs = ["koreader" if p == "__koreader__" else p for p in pkgs]
+        quoted = " ".join(shlex.quote(p) for p in real_pkgs)
         return f"apt-get remove -y {quoted} && apt-get autoremove -y"
 
     def on_single_action(self, _btn, pkgs, name):

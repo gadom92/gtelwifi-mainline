@@ -17,7 +17,7 @@
 #   TAB_USER=tab
 #   TAB_PASS=1234
 #   TAB_LOCALE=pl_PL.UTF-8
-#   CPU_MAX_KHZ=1300000             (set 1612000 for overclocking)
+#   CPU_MAX_KHZ=1612000             (default OC; set 1300000 for stock clock)
 #   OUT_DIR=~/gtel3g-debian-out
 set -euo pipefail
 
@@ -29,7 +29,7 @@ DEBIAN_SUITE=${DEBIAN_SUITE:-trixie}
 TAB_USER=${TAB_USER:-tab}
 TAB_PASS=${TAB_PASS:-1234}
 TAB_LOCALE=${TAB_LOCALE:-pl_PL.UTF-8}
-CPU_MAX_KHZ=${CPU_MAX_KHZ:-1300000}
+CPU_MAX_KHZ=${CPU_MAX_KHZ:-1612000}
 WORK_DIR=${WORK_DIR:-$HOME/gtel3g-debian-work}
 OUT_DIR=${OUT_DIR:-$HOME/gtel3g-debian-out}
 
@@ -238,6 +238,7 @@ printf '[connection]\nwifi.powersave = 2\n' | sudo tee "$ROOTFS/etc/NetworkManag
 cat <<'EOF' | sudo tee "$ROOTFS/etc/NetworkManager/dispatcher.d/99-wlan0-fast" >/dev/null
 #!/bin/sh
 [ "$1" = "wlan0" ] && [ "$2" = "up" ] || exit 0
+/usr/sbin/iw reg set PL 2>/dev/null || true
 /usr/sbin/iw dev wlan0 set power_save off 2>/dev/null || true
 EOF
 sudo chmod 0755 "$ROOTFS/etc/NetworkManager/dispatcher.d/99-wlan0-fast"
@@ -326,16 +327,92 @@ cat <<'EOF' | sudo tee "$ROOTFS/etc/firefox-esr/gtel3g.js" >/dev/null
 pref("media.av1.enabled", false);
 pref("media.mediasource.vp9.enabled", false);
 pref("media.hardware-video-decoding.enabled", false);
-// Keep memory footprint lean on 1.5 GB RAM
+// Keep memory footprint and eMMC writes lean on 1.5 GB RAM / 8 GB eMMC
 pref("dom.ipc.processCount", 2);
+pref("browser.cache.disk.enable", false);
 pref("browser.cache.memory.capacity", 32768);
+pref("browser.tabs.unloadOnLowMemory", true);
+pref("toolkit.cosmeticAnimations.enabled", false);
+pref("network.prefetch-next", false);
+pref("network.dns.disablePrefetch", true);
+EOF
+
+# Native Wayland for Firefox, Qt5/Qt6, and SDL2 (with X11 fallback for legacy games)
+sudo mkdir -p "$ROOTFS/etc/environment.d" "$ROOTFS/etc/systemd/journald.conf.d" "$ROOTFS/etc/apt/apt.conf.d"
+cat <<'EOF' | sudo tee "$ROOTFS/etc/environment.d/90-wayland.conf" >/dev/null
+MOZ_ENABLE_WAYLAND=1
+QT_QPA_PLATFORM=wayland;xcb
+SDL_VIDEODRIVER=wayland,x11
+EOF
+
+# Keep journald in RAM (reduces small random writes on old eMMC)
+cat <<'EOF' | sudo tee "$ROOTFS/etc/systemd/journald.conf.d/99-volatile.conf" >/dev/null
+[Journal]
+Storage=volatile
+RuntimeMaxUse=24M
+EOF
+
+# Force IPv4 in apt (avoids slow/broken IPv6 paths on some home routers)
+echo 'Acquire::ForceIPv4 "true";' | sudo tee "$ROOTFS/etc/apt/apt.conf.d/99force-ipv4" >/dev/null
+
+# Install custom Tab E tools: Mali-400 GLES2 camera app, curated App Store,
+# hardware navigation keys mapper (Home/Back/Recents), and on-device camera patcher
+sudo install -Dm755 "$REPO_ROOT/debian/gtel3g-camera" "$ROOTFS/usr/local/bin/gtel3g-camera"
+sudo install -Dm755 "$REPO_ROOT/debian/gtel3g-apps" "$ROOTFS/usr/local/bin/gtel3g-apps"
+sudo install -Dm755 "$REPO_ROOT/debian/gtel3g-navkeys" "$ROOTFS/usr/local/sbin/gtel3g-navkeys"
+sudo install -Dm755 "$REPO_ROOT/debian/fix-camera-debian.sh" "$ROOTFS/usr/local/bin/gtel3g-fix-camera"
+
+sudo mkdir -p "$ROOTFS/usr/local/share/applications"
+cat <<'EOF' | sudo tee "$ROOTFS/usr/local/share/applications/gtel3g-camera.desktop" >/dev/null
+[Desktop Entry]
+Name=Aparat (GLES2)
+Comment=Szybki aparat z akceleracja Mali-400 GLES 2.0 i autoobrotem
+Exec=/usr/local/bin/gtel3g-camera
+Icon=camera-photo
+Terminal=false
+Type=Application
+Categories=AudioVideo;Video;Photography;
+X-Purism-FormFactor=Workstation;Mobile;
+StartupNotify=true
+EOF
+
+cat <<'EOF' | sudo tee "$ROOTFS/usr/local/share/applications/gtel3g-apps.desktop" >/dev/null
+[Desktop Entry]
+Name=Aplikacje Tab E
+Comment=Prosty sklep z polecanymi, lekkimi aplikacjami dla Galaxy Tab E
+Exec=/usr/local/bin/gtel3g-apps
+Icon=system-software-install
+Terminal=false
+Type=Application
+Categories=System;PackageManager;
+X-Purism-FormFactor=Workstation;Mobile;
+StartupNotify=true
+EOF
+
+cat <<EOF | sudo tee "$ROOTFS/etc/systemd/system/gtel3g-navkeys.service" >/dev/null
+[Unit]
+Description=Samsung Galaxy Tab E hardware navigation keys mapper for Phosh
+After=systemd-udevd.service phosh.service
+
+[Service]
+Type=simple
+User=$TAB_USER
+SupplementaryGroups=input
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+ExecStart=/usr/local/sbin/gtel3g-navkeys
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
 EOF
 
 # Configure apt sources, hostname, fstab, packages and user inside chroot
 cat <<EOF | sudo tee "$ROOTFS/etc/apt/sources.list" >/dev/null
 deb http://deb.debian.org/debian $DEBIAN_SUITE main contrib non-free non-free-firmware
 deb http://deb.debian.org/debian $DEBIAN_SUITE-updates main contrib non-free non-free-firmware
-deb http://deb.debian.org/debian-security $DEBIAN_SUITE-security main contrib non-free non-free-firmware
+deb http://security.debian.org/debian-security $DEBIAN_SUITE-security main contrib non-free non-free-firmware
 EOF
 
 echo "gtel3g" | sudo tee "$ROOTFS/etc/hostname" >/dev/null
@@ -346,7 +423,8 @@ cat <<'EOF' | sudo tee "$ROOTFS/etc/hosts" >/dev/null
 EOF
 
 cat <<'EOF' | sudo tee "$ROOTFS/etc/fstab" >/dev/null
-PARTLABEL=userdata / ext4 defaults,noatime,errors=remount-ro 0 1
+PARTLABEL=userdata / ext4 defaults,noatime,nodiratime,lazytime,commit=60,errors=remount-ro 0 1
+tmpfs /tmp tmpfs defaults,noatime,nosuid,nodev,size=256M 0 0
 EOF
 
 sudo mount --bind /dev "$ROOTFS/dev"
@@ -360,10 +438,11 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
   systemd-sysv systemd-timesyncd libpam-systemd udev dbus dbus-user-session \
-  polkitd sudo locales ca-certificates fonts-dejavu-core fonts-noto-color-emoji \
-  libcap2-bin kbd \
+  polkitd pkexec sudo locales ca-certificates curl fonts-dejavu-core fonts-noto-color-emoji \
+  libcap2-bin kbd dconf-cli \
   iproute2 iputils-ping iw rfkill network-manager wpasupplicant wireless-regdb bluez openssh-server \
   phosh-core squeekboard phoc phosh-plugins gnome-control-center \
+  xwayland wtype qtwayland5 qt6-wayland \
   switcheroo-control xdg-desktop-portal-gtk gvfs-backends udisks2 \
   dosfstools exfatprogs \
   libgl1-mesa-dri libegl-mesa0 libgles2 mesa-utils \
@@ -372,8 +451,11 @@ apt-get install -y --no-install-recommends \
   alsa-ucm-conf alsa-utils \
   iio-sensor-proxy power-profiles-daemon upower \
   libcamera-tools gstreamer1.0-libcamera gstreamer1.0-libav \
-  gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-gl v4l-utils \
-  zram-tools firefox-esr mpv yt-dlp gnome-console nautilus evince loupe
+  gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-gl \
+  gstreamer1.0-gtk3 gstreamer1.0-tools v4l-utils \
+  python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gstreamer-1.0 \
+  zram-tools earlyoom gnome-packagekit \
+  firefox-esr mpv yt-dlp gnome-console nautilus evince loupe
 
 # Optional GNOME Camera app (if present in trixie armhf)
 apt-get install -y --no-install-recommends snapshot 2>/dev/null || true
@@ -383,17 +465,36 @@ sed -i 's/^# *en_US.UTF-8/en_US.UTF-8/; s/^# *pl_PL.UTF-8/pl_PL.UTF-8/' /etc/loc
 locale-gen
 update-locale LANG=$TAB_LOCALE
 
-# 9.6-inch 800x1280 panel (~157 ppi): native scale 1.0 looks crisp and fits well
+# 9.6-inch 800x1280 panel (~157 ppi): native scale 1.0 + XWayland for legacy X11 apps/games
 mkdir -p /etc/phosh
 cat > /etc/phosh/phoc.ini <<'PEOF'
+[core]
+xwayland = true
+
 [output:DSI-1]
 scale = 1
 PEOF
 
-# ZRAM: 100% RAM with fast LZ4 compression
+# System-wide Phosh/GTK defaults: snappy UI (no animations), touch-friendly 1.15 text scale, OSK enabled
+mkdir -p /etc/dconf/profile /etc/dconf/db/local.d
+cat > /etc/dconf/profile/user <<'DEOF'
+user-db:user
+system-db:local
+DEOF
+cat > /etc/dconf/db/local.d/00-gtel3g <<'DEOF'
+[org/gnome/desktop/interface]
+enable-animations=false
+text-scaling-factor=1.15
+
+[org/gnome/desktop/a11y/applications]
+screen-keyboard-enabled=true
+DEOF
+dconf update 2>/dev/null || true
+
+# ZRAM: 150% RAM with zstd compression (fits more Firefox tabs in 1.5 GB RAM)
 cat > /etc/default/zramswap <<'ZEOF'
-ALGO=lz4
-PERCENT=100
+ALGO=zstd
+PERCENT=150
 PRIORITY=100
 ZEOF
 
@@ -420,10 +521,11 @@ ExecStartPost=
 OEOF
 
 # Enable services
-systemctl enable NetworkManager bluetooth ssh systemd-timesyncd zramswap \
-  switcheroo-control samsung-gtelwifi-cpufreq-limit gtel3g-usb-net
+systemctl enable NetworkManager bluetooth ssh systemd-timesyncd zramswap earlyoom \
+  fstrim.timer switcheroo-control samsung-gtelwifi-cpufreq-limit gtel3g-usb-net gtel3g-navkeys
 systemctl enable phosh 2>/dev/null || true
 systemctl --global enable samsung-gtelwifi-undim-on-exit.service 2>/dev/null || true
+update-desktop-database /usr/local/share/applications 2>/dev/null || true
 
 # Ensure GPU, audio, accelerometer, cameras, and Wi-Fi/BT modules load at boot
 cat > /etc/modules-load.d/gtel3g.conf <<'MEOF'

@@ -226,14 +226,21 @@ printf 'CPU_MAX_KHZ=%s\n' "$CPU_MAX_KHZ" | sudo tee "$ROOTFS/etc/samsung-gtelwif
 
 # Kernel module options:
 # - brcmfmac: disable firmware supplicant (fixes 4-way WPA handshake on BCM43430A1)
-# - s5k4ecgx: enable 5 MP stills + automatic autofocus 1.5 s after preview start
+# - s5k4ecgx: automatic autofocus 1.5 s after preview start (keep still_modes=0 so
+#   GNOME Snapshot picks fast 800x480 instead of 1600x1200/5MP on CPU-rendered GTK4)
 sudo mkdir -p "$ROOTFS/etc/modprobe.d"
 echo 'options brcmfmac feature_disable=0x2000' | sudo tee "$ROOTFS/etc/modprobe.d/brcmfmac.conf" >/dev/null
-echo 'options s5k4ecgx still_modes=1 preview_af_ms=1500' | sudo tee "$ROOTFS/etc/modprobe.d/s5k4ecgx.conf" >/dev/null
+echo 'options s5k4ecgx preview_af_ms=1500' | sudo tee "$ROOTFS/etc/modprobe.d/s5k4ecgx.conf" >/dev/null
 
-# Disable Wi-Fi power save in NetworkManager (fixes severe SDIO throughput stalls on BCM43430A1)
-sudo mkdir -p "$ROOTFS/etc/NetworkManager/conf.d"
+# Disable Wi-Fi power save in NetworkManager + dispatcher (fixes BCM43430A1 SDIO stalls)
+sudo mkdir -p "$ROOTFS/etc/NetworkManager/conf.d" "$ROOTFS/etc/NetworkManager/dispatcher.d"
 printf '[connection]\nwifi.powersave = 2\n' | sudo tee "$ROOTFS/etc/NetworkManager/conf.d/wifi-powersave-off.conf" >/dev/null
+cat <<'EOF' | sudo tee "$ROOTFS/etc/NetworkManager/dispatcher.d/99-wlan0-fast" >/dev/null
+#!/bin/sh
+[ "$1" = "wlan0" ] && [ "$2" = "up" ] || exit 0
+/usr/sbin/iw dev wlan0 set power_save off 2>/dev/null || true
+EOF
+sudo chmod 0755 "$ROOTFS/etc/NetworkManager/dispatcher.d/99-wlan0-fast"
 
 # eMMC mq-deadline & VM/ZRAM tuning for 1.5 GB RAM
 cat <<'EOF' | sudo tee "$ROOTFS/etc/udev/rules.d/60-gtel3g-emmc.rules" >/dev/null
@@ -355,7 +362,7 @@ apt-get install -y --no-install-recommends \
   systemd-sysv systemd-timesyncd libpam-systemd udev dbus dbus-user-session \
   polkitd sudo locales ca-certificates fonts-dejavu-core fonts-noto-color-emoji \
   libcap2-bin kbd \
-  iproute2 iputils-ping rfkill network-manager wpasupplicant wireless-regdb bluez openssh-server \
+  iproute2 iputils-ping iw rfkill network-manager wpasupplicant wireless-regdb bluez openssh-server \
   phosh-core squeekboard phoc phosh-plugins gnome-control-center \
   switcheroo-control xdg-desktop-portal-gtk gvfs-backends udisks2 \
   dosfstools exfatprogs \

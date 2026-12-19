@@ -95,6 +95,11 @@ cp ~/gtel3g-debian-out/debian-gtel3g-* /mnt/c/Users/<TwojaNazwa>/Downloads/
 # 1) Sformatuj userdata na czysty ext4 i zamontuj
 ./adb shell "umount /sdcard /data/media /data 2>/dev/null; mke2fs -t ext4 -F /dev/block/by-name/userdata && mkdir -p /mnt/linux && mount /dev/block/by-name/userdata /mnt/linux"
 
+# (Opcjonalnie, +1,5 GB na /home) Sformatuj starą partycję Android SYSTEM z etykietą debian-home:
+# Debian sam zamontuje ją jako /home i zainicjalizuje katalog użytkownika (przetrwa nawet reinstalację /!).
+# Jeśli pominiesz ten krok, /home zostanie na partycji userdata.
+./adb shell "umount /system 2>/dev/null; mke2fs -t ext4 -L debian-home -F /dev/block/by-name/SYSTEM"
+
 # 2) Prześlij rootfs bezpośrednio na partycję (nie zapycha RAM-u w /tmp)
 ./adb push C:\Users\<TwojaNazwa>\Downloads\debian-gtel3g-rootfs.tar.gz /mnt/linux/rootfs.tar.gz
 

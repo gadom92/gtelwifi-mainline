@@ -447,7 +447,23 @@ EOF
 
 cat <<'EOF' | sudo tee "$ROOTFS/etc/fstab" >/dev/null
 PARTLABEL=userdata / ext4 defaults,noatime,nodiratime,lazytime,commit=60,errors=remount-ro 0 1
+LABEL=debian-home /home ext4 defaults,noatime,nodiratime,lazytime,commit=60,nofail,x-systemd.device-timeout=3 0 2
 tmpfs /tmp tmpfs defaults,noatime,nosuid,nodev,size=256M 0 0
+EOF
+
+# If SYSTEM (1.5 GiB) is formatted with label "debian-home", initialize /home/$TAB_USER on first boot
+cat <<EOF | sudo tee "$ROOTFS/etc/systemd/system/gtel3g-init-home.service" >/dev/null
+[Unit]
+Description=Initialize user home directory on external /home partition
+After=local-fs.target
+Before=systemd-user-sessions.service phosh.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'if [ ! -d /home/$TAB_USER ]; then mkdir -p /home/$TAB_USER && cp -a /etc/skel/. /home/$TAB_USER/ && chown -R $TAB_USER:$TAB_USER /home/$TAB_USER; fi'
+
+[Install]
+WantedBy=multi-user.target
 EOF
 
 sudo mount --bind /dev "$ROOTFS/dev"
@@ -546,7 +562,7 @@ OEOF
 
 # Enable services
 systemctl enable NetworkManager bluetooth ssh systemd-timesyncd zramswap earlyoom \
-  fstrim.timer switcheroo-control samsung-gtelwifi-cpufreq-limit gtel3g-usb-net gtel3g-navkeys
+  fstrim.timer switcheroo-control samsung-gtelwifi-cpufreq-limit gtel3g-usb-net gtel3g-navkeys gtel3g-init-home
 systemctl enable phosh 2>/dev/null || true
 systemctl --global enable samsung-gtelwifi-undim-on-exit.service 2>/dev/null || true
 update-desktop-database /usr/local/share/applications 2>/dev/null || true

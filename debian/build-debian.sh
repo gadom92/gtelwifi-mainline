@@ -496,7 +496,8 @@ scale = 1
 PEOF
 
 # System-wide Phosh/GTK defaults: snappy UI (no animations), touch-friendly 1.15 text scale, OSK enabled
-mkdir -p /etc/dconf/profile /etc/dconf/db/local.d
+# Lock screen-keyboard-enabled=true so Phosh docked mode does not hide OSK when a USB OTG mouse is plugged in
+mkdir -p /etc/dconf/profile /etc/dconf/db/local.d/locks
 cat > /etc/dconf/profile/user <<'DEOF'
 user-db:user
 system-db:local
@@ -508,6 +509,9 @@ text-scaling-factor=1.15
 
 [org/gnome/desktop/a11y/applications]
 screen-keyboard-enabled=true
+DEOF
+cat > /etc/dconf/db/local.d/locks/00-gtel3g-osk <<'DEOF'
+/org/gnome/desktop/a11y/applications/screen-keyboard-enabled
 DEOF
 dconf update 2>/dev/null || true
 

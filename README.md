@@ -1,6 +1,6 @@
 # Debian 13 (Trixie, armhf) + Phosh dla Samsung Galaxy Tab E 9.6 (SM-T561 / SM-T560)
 
-Zoptymalizowany, lekki **Debian 13 (`trixie`, `armhf`) + Phosh** na głównym jądrze **Linux 7.3.1** (patche `0001`–`0131`) dla tabletu **Samsung Galaxy Tab E 9.6 3G (SM-T561, `gtel3g`)** oraz **Wi-Fi (SM-T560, `gtelwifi`)**, uruchamiany bezpośrednio z wewnętrznej pamięci **eMMC** (`PARTLABEL=userdata`, ~5,4 GiB) — bez ruszania bootloadera, EFS i TWRP.
+Zoptymalizowany, lekki **Debian 13 (`trixie`, `armhf`) + Phosh** na głównym jądrze **Linux 7.3.1** (patche `0001`–`0132`) dla tabletu **Samsung Galaxy Tab E 9.6 3G (SM-T561, `gtel3g`)** oraz **Wi-Fi (SM-T560, `gtelwifi`)**, uruchamiany bezpośrednio z wewnętrznej pamięci **eMMC** (`PARTLABEL=userdata`, ~5,4 GiB) — bez ruszania bootloadera, EFS i TWRP.
 
 > Fork projektu [denizkoekden/gtelwifi-mainline](https://github.com/denizkoekden/gtelwifi-mainline) z pełnym builderem Debiana 13, optymalizacjami pod 1,5 GB RAM / 8 GB eMMC / Mali-400 MP2 oraz dedykowanymi narzędziami dla Tab E.
 > Oryginalna dokumentacja jądra i LineageOS: [`README.upstream.md`](README.upstream.md) oraz [`lineageos/README.md`](lineageos/README.md).
@@ -16,6 +16,7 @@ Zoptymalizowany, lekki **Debian 13 (`trixie`, `armhf`) + Phosh** na głównym j�
 - **eMMC 8 GB w trybie DDR52** (~57 MB/s odczyt, ~21 MB/s zapis) + `mq-deadline`, `commit=60,lazytime`, `/tmp` w RAM (256 MB), `journald` w RAM i cotygodniowy `fstrim.timer`.
 - **RAM 1,5 GB zoptymalizowany pod 10-letni sprzęt:** ZRAM **150% `zstd`** (~2,2 GB skompresowanego swapu w RAM) + **EarlyOOM** (chroni przed zawieszaniem).
 - **Wi-Fi i Bluetooth (BCM43430A1):** automatyczne `Power save: off` + region `PL` (~2,3 MB/s), Bluetooth A2DP/HID (słuchawki, klawiatura, mysz, pad).
+- **USB OTG (Dual-Role Host + Device):** automatyczne przełączanie przez `SM5504` MUIC + przetwornica **5 V / 500 mA VBUS** z `SMB358` — działają myszki/klawiatury USB HID, pendrive'y (FAT32 / exFAT / ext4 / NTFS3), konwertery USB-Serial, karty sieciowe USB i USB Audio; po odpięciu OTG wraca tryb Device (USB NCM) i szybkie ładowanie do **1,8 A**.
 - **Audio:** głośnik (bez trzasków), słuchawki z detekcją jacka, wbudowany mikrofon (PipeWire + UCM2).
 - **Obie kamery:** tylna 5 MP z automatycznym autofocusem (`s5k4ecgx`, tryb płynnego podglądu `800×480 @ 15–30 fps`) oraz przednia 2 MP (`sr200pc20m`) + dedykowana apka **[Aparat (GLES2)](debian/gtel3g-camera)** z akceleracją Mali-400, autoobrotem z akcelerometru i zapisem JPEG do `~/Obrazy/`.
 - **Klawisze fizyczne** przez **[gtel3g-navkeys](debian/gtel3g-navkeys)** (natywne `wtype`):
@@ -30,7 +31,6 @@ Zoptymalizowany, lekki **Debian 13 (`trixie`, `armhf`) + Phosh** na głównym j�
 ### Czego jeszcze brakuje (ograniczenia jądra/sprzętu)
 
 - Brak głębokiego uśpienia klastra CPU (~85 mA w czuwaniu — na noc lepiej wyłączać tablet).
-- Brak trybu **USB OTG (host)** (`dwc2` pracuje w trybie `peripheral`).
 - Brak sprzętowego dekodowania wideo (VSP) i GPS poza Androidem.
 - Architektura 32-bit `armhf` i GPU **OpenGL ES 2.0** (aplikacje wymagające GLES 3 / Vulkana lub 64-bit nie zadziałają lub użyją CPU).
 
@@ -39,7 +39,7 @@ Zoptymalizowany, lekki **Debian 13 (`trixie`, `armhf`) + Phosh** na głównym j�
 ## 1. Budowanie systemu w Windows 11 + WSL2 (Ubuntu 24.04)
 
 - **Wymagane miejsce w WSL2:** ~5–6 GB
-- **Czas budowania:** ~10–15 minut (przy kolejnych przebudowach jądro jest w cache — ok. 5–6 min)
+- **Czas budowania:** ~10–15 minut (sam kernel `--kernel-only` z cache: ~1–2 min)
 
 W terminalu **WSL2 (Ubuntu 24.04)**:
 
@@ -56,11 +56,14 @@ git clone -b gtel3g-optimize https://github.com/gadom92/gtelwifi-mainline.git ~/
 Uruchom budowanie (dla pełnego wsparcia kamer podaj ścieżkę do oryginalnego firmware Android 4.4, np. `T561XXU0APL1*.zip` lub `AP_*.tar.md5` — skrypt sam wyciągnie tabele rejestrów kamer bez montowania obrazu, przez `debugfs`):
 
 ```bash
-# SM-T561 (gtel3g) z tabelami kamer ze stockowego firmware:
+# Pełny build SM-T561 (gtel3g) z tabelami kamer ze stockowego firmware:
 ~/gtelwifi-mainline/debian/build-debian.sh /mnt/c/Users/<TwojaNazwa>/Downloads/T561XXU0APL1_fac.zip
 
 # Lub bez stockowego firmware (wszystko poza kamerami działa bez niego):
 # ~/gtelwifi-mainline/debian/build-debian.sh
+
+# Szybka aktualizacja samego kernela (boot.img + modules.tar.gz, ~1-2 min):
+# ~/gtelwifi-mainline/debian/build-debian.sh --kernel-only
 ```
 
 Opcjonalne zmienne środowiskowe przed komendą:
@@ -69,8 +72,8 @@ Opcjonalne zmienne środowiskowe przed komendą:
 - `TAB_USER=tab` / `TAB_PASS=1234` / `TAB_LOCALE=pl_PL.UTF-8`.
 
 Gotowe pliki pojawią się w `~/gtel3g-debian-out/`:
-- `debian-gtel3g-boot.img` (~5 MB) — jądro 7.3.1 + DTB dla wszystkich rewizji płyty,
-- `debian-gtel3g-rootfs.tar.gz` (~750–850 MB) — kompletny system Debian 13 + Phosh.
+- `debian-gtel3g-boot.img` (~5,5 MB) — jądro 7.3.1 + DTB dla wszystkich rewizji płyty,
+- `debian-gtel3g-rootfs.tar.gz` (~750–850 MB) — kompletny system Debian 13 + Phosh (lub `debian-gtel3g-modules.tar.gz` w trybie `--kernel-only`).
 
 Skopiuj je do Windowsa (np. do Pobranych):
 ```bash
@@ -157,4 +160,4 @@ sudo apt-get clean
 ## Licencja i podziękowania
 
 - Projekt bazowy i patche mainline `0001`–`0127`: [denizkoekden/gtelwifi-mainline](https://github.com/denizkoekden/gtelwifi-mainline) (GPL-2.0-only, patrz [`LICENSE`](LICENSE) i [`README.upstream.md`](README.upstream.md)).
-- Dodatkowe patche `0128`–`0131`, integracja SM-T561 i środowisko Debian 13 + Phosh: gałąź `gtel3g-optimize`.
+- Dodatkowe patche `0128`–`0132` (w tym USB OTG Host/Device), integracja SM-T561 i środowisko Debian 13 + Phosh: gałąź `gtel3g-optimize`.

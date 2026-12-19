@@ -2,8 +2,7 @@
 
 Zoptymalizowany, lekki **Debian 13 (`trixie`, `armhf`) + Phosh** na głównym jądrze **Linux 7.3.1** (patche `0001`–`0132`) dla tabletu **Samsung Galaxy Tab E 9.6 3G (SM-T561, `gtel3g`)** oraz **Wi-Fi (SM-T560, `gtelwifi`)**, uruchamiany bezpośrednio z wewnętrznej pamięci **eMMC** (`PARTLABEL=userdata`, ~5,4 GiB) — bez ruszania bootloadera, EFS i TWRP.
 
-> Fork projektu [denizkoekden/gtelwifi-mainline](https://github.com/denizkoekden/gtelwifi-mainline) z pełnym builderem Debiana 13, optymalizacjami pod 1,5 GB RAM / 8 GB eMMC / Mali-400 MP2 oraz dedykowanymi narzędziami dla Tab E.
-> Oryginalna dokumentacja jądra i LineageOS: [`README.upstream.md`](README.upstream.md) oraz [`lineageos/README.md`](lineageos/README.md).
+> Fork projektu [denizkoekden/gtelwifi-mainline](https://github.com/denizkoekden/gtelwifi-mainline) oczyszczony wyłącznie pod **Debiana 13 + Phosh** na głównym jądrze Linux 7.3.1, z optymalizacjami pod 1,5 GB RAM / 8 GB eMMC / Mali-400 MP2 oraz dedykowanymi narzędziami dla Tab E.
 >
 > *Dotyczy wersji międzynarodowych na procesorze Spreadtrum/Unisoc SC7730SE (SM-T561 i SM-T560). Model SM-T560NU na Snapdragonie 410 wymaga innego portu.*
 
@@ -23,7 +22,7 @@ Zoptymalizowany, lekki **Debian 13 (`trixie`, `armhf`) + Phosh** na głównym j�
   - **Środkowy (Home):** krótkie → Pulpit / Overview (`Super`), długie (~0,5 s) → wysuń/schowaj klawiaturę ekranową.
   - **Lewy (Ostatnie):** krótkie → przełącz ostatnią aplikację (`Alt+Tab`), długie → podgląd otwartych aplikacji (`Super`).
   - **Prawy (Wstecz):** krótkie → `Esc` (w przeglądarkach działa natywne `XF86Back`), długie → `Alt+←`.
-- **Własny sklep [Aplikacje Tab E](debian/gtel3g-apps):** ~120 wyselekcjonowanych, lekkich aplikacji i gier pod ARMv7 / Mali-400 (w tym zakładka **⭐ Polecane**, instalator **KOReader `.deb armhf`** z GitHuba jednym kliknięciem, aktualizacje i czyszczenie eMMC) + pełny menedżer **Pakiety** (`gnome-packagekit`).
+- **Własny sklep [Aplikacje Tab E](debian/gtel3g-apps):** ~120 wyselekcjonowanych, lekkich aplikacji i gier pod ARMv7 / Mali-400 (w tym zakładka **⭐ Polecane**, instalator **KOReader `.deb armhf`** z GitHuba jednym kliknięciem, aktualizacje i czyszczenie eMMC).
 - **Czytnik kart microSD** (FAT32 / exFAT / ext4), **akcelerometr** (autoobrót), regulacja podświetlenia, ładowanie SMB358 + SM5504 MUIC (do 1,8 A), wskaźnik baterii, normalne wyłączanie przez PMIC.
 - **SSH po Wi-Fi oraz awaryjna sieć USB NCM (`10.55.0.1`)**.
 - **Firefox ESR + `mpv` + `yt-dlp`** dostrojone pod płynny YouTube **720p H.264** (bez ciężkiego AV1/VP9, bez mielenia eMMC cache'em dyskowym).
@@ -135,7 +134,7 @@ sudo apt-get clean
 ## 4. Przydatne wskazówki na co dzień
 
 - **Klawiatura ekranowa w aplikacjach X11 (np. Minetest):** przytrzymaj palcem przez ~0,5 s **środkowy przycisk Home** albo **cienki biały pasek na dole ekranu** (*home bar*), aby wysunąć/schować `squeekboard`.
-- **Instalacja aplikacji i gier:** otwórz **Aplikacje Tab E** z menu Phosh (zakładka **⭐ Polecane** zawiera najlżejsze aplikacje GTK 3 / Wayland / GLES 2.0 oraz 1-klik **KOReader**) albo **Pakiety** dla pełnego repozytorium Debiana.
+- **Instalacja aplikacji i gier:** otwórz **Aplikacje Tab E** z menu Phosh (zakładka **⭐ Polecane** zawiera najlżejsze aplikacje GTK 3 / Wayland / GLES 2.0 oraz 1-klik **KOReader**) albo użyj `sudo apt install <pakiet>` w terminalu.
 - **Płynny YouTube:** w **Firefox ESR** warto doinstalować rozszerzenie **uBlock Origin** (przyspiesza strony i oszczędza ~200 MB RAM). Do samego wideo najlżejszy jest `mpv '<link_youtube>'` (domyślnie 720p H.264).
 - **Awaryjny dostęp SSH po USB:** bez Wi-Fi tablet wystawia kartę sieciową USB NCM pod adresem **`10.55.0.1`** (`ssh tab@10.55.0.1`, ustaw na PC statyczne IP `10.55.0.2/24`).
 - **Zmiana limitu CPU:** edytuj `/etc/samsung-gtelwifi/cpufreq.conf` (`CPU_MAX_KHZ=1300000` lub `1612000`) i wykonaj `sudo systemctl restart samsung-gtelwifi-cpufreq-limit`.
@@ -143,21 +142,26 @@ sudo apt-get clean
 
 ---
 
-## 5. Zawartość katalogu `debian/`
+## 5. Struktura repozytorium
 
-| Plik | Przeznaczenie |
+| Katalog / plik | Przeznaczenie |
 |---|---|
-| [`debian/build-debian.sh`](debian/build-debian.sh) | Kompletny builder jądra 7.3.1 (`boot.img`) i obrazu Debian 13 + Phosh (`rootfs.tar.gz`) w WSL2/Linux |
-| [`debian/gtel3g-debian.config`](debian/gtel3g-debian.config) | Fragment konfiguracji kernela pod Debiana (systemd, ZRAM LZ4/ZSTD, MGLRU, `mq-deadline`, `ext4`, `uinput`) |
+| [`patches/`](patches/) | Patche jądra Linux 7.3.1 (`0001`–`0132`, w tym SM-T561 3G i USB OTG Host/Device) |
+| [`debian/build-debian.sh`](debian/build-debian.sh) | Kompletny builder jądra 7.3.1 (`boot.img`) i obrazu Debian 13 + Phosh (`rootfs.tar.gz`) w WSL2/Linux (`--kernel-only` dla szybkiej aktualizacji kernela) |
+| [`debian/gtelwifi-base.config`](debian/gtelwifi-base.config) | Bazowa konfiguracja kernela SC7730 / Galaxy Tab E |
+| [`debian/gtel3g-debian.config`](debian/gtel3g-debian.config) | Rozszerzenie konfiguracji pod Debiana (systemd, ZRAM LZ4/ZSTD, MGLRU, `mq-deadline`, `ext4`, `uinput`, USB OTG Dual-Role + HID/Storage/Serial/Net/Audio) |
 | [`debian/fix-camera-debian.sh`](debian/fix-camera-debian.sh) | On-device patcher `libcamera` (`sc7730-dcam`) + `pipewire` (`module-client-node`) |
 | [`debian/gtel3g-camera`](debian/gtel3g-camera) | Lekka aplikacja **Aparat (GLES2)** na GPU Mali-400 z autoobrotem, przełączaniem przód/tył i zapisem JPEG |
-| [`debian/gtel3g-apps`](debian/gtel3g-apps) | Dotykowy sklep **Aplikacje Tab E** (~120+ aplikacji, zakładka ⭐ Polecane, 1-klik KOReader, czyszczenie eMMC) |
+| [`debian/gtel3g-apps`](debian/gtel3g-apps) | Dotykowy sklep **Aplikacje Tab E** (~120 aplikacji, zakładka ⭐ Polecane, 1-klik KOReader, czyszczenie eMMC) |
 | [`debian/gtel3g-navkeys`](debian/gtel3g-navkeys) | Obsługa fizycznych przycisków Home / Ostatnie / Wstecz pod Phosh (`wtype`) |
 | [`debian/install-*.sh`](debian/) | Jednokomendowe instalatory powyższych narzędzi na już działającym tablecie |
+| [`device/`](device/) | Pliki integracji sprzętowej (ALSA UCM2, Mesa `drirc.conf`, reguły `udev`, `efs-mac`, `cpufreq-limit`, `undim`) |
+| [`firmware/brcm/`](firmware/brcm/) | Firmware i NVRAM Wi-Fi / Bluetooth (`BCM43430A1`) |
+| [`tools/`](tools/) | `mkbootimg_sprd.py` (pakowanie `boot.img` z SPRD DT) oraz `camtables.py` (ekstrakcja tabel kamer ze stockowego firmware) |
 
 ---
 
 ## Licencja i podziękowania
 
-- Projekt bazowy i patche mainline `0001`–`0127`: [denizkoekden/gtelwifi-mainline](https://github.com/denizkoekden/gtelwifi-mainline) (GPL-2.0-only, patrz [`LICENSE`](LICENSE) i [`README.upstream.md`](README.upstream.md)).
+- Projekt bazowy i patche mainline `0001`–`0127`: [denizkoekden/gtelwifi-mainline](https://github.com/denizkoekden/gtelwifi-mainline) (GPL-2.0-only, patrz [`LICENSE`](LICENSE)).
 - Dodatkowe patche `0128`–`0132` (w tym USB OTG Host/Device), integracja SM-T561 i środowisko Debian 13 + Phosh: gałąź `gtel3g-optimize`.

@@ -44,8 +44,8 @@ OUT_DIR=${OUT_DIR:-$HOME/gtel3g-debian-out}
 KSRC="$WORK_DIR/linux-$KVER"
 KOUT="$WORK_DIR/kout"
 ROOTFS="$WORK_DIR/rootfs"
-PKG_DEV="$REPO_ROOT/packages/device-samsung-gtelwifi"
-FW_SRC="$REPO_ROOT/lineageos/device/samsung/gtelwifi"
+PKG_DEV="$REPO_ROOT/device"
+FW_SRC="$REPO_ROOT/firmware/brcm"
 
 need() {
 	command -v "$1" >/dev/null 2>&1 || {
@@ -92,11 +92,11 @@ fi
 echo "=== [2/5] Building optimized Linux $KVER kernel + modules + $DTB ==="
 mkdir -p "$KOUT"
 MAKE="make -C $KSRC ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf- O=$KOUT"
-CFG_STAMP=$(cat "$REPO_ROOT/buildkit/gtelwifi.config" "$REPO_ROOT/debian/gtel3g-debian.config" "$KSRC/.patch-stamp" | sha256sum | awk '{print $1}')
+CFG_STAMP=$(cat "$REPO_ROOT/debian/gtelwifi-base.config" "$REPO_ROOT/debian/gtel3g-debian.config" "$KSRC/.patch-stamp" | sha256sum | awk '{print $1}')
 if [ ! -f "$KOUT/.cfg-stamp" ] || [ "$(cat "$KOUT/.cfg-stamp")" != "$CFG_STAMP" ] || [ ! -f "$KOUT/arch/arm/boot/zImage" ]; then
 	$MAKE allnoconfig
 	"$KSRC/scripts/kconfig/merge_config.sh" -m -O "$KOUT" "$KOUT/.config" \
-		"$REPO_ROOT/buildkit/gtelwifi.config" \
+		"$REPO_ROOT/debian/gtelwifi-base.config" \
 		"$REPO_ROOT/debian/gtel3g-debian.config"
 	$MAKE olddefconfig
 	$MAKE -j"$(nproc)" zImage dtbs modules
@@ -108,7 +108,7 @@ fi
 # Pack Android v0 boot.img with SPRD dt.img (all board revisions) and tiny empty ramdisk for sboot
 EMPTY_RD="$WORK_DIR/empty-ramdisk.cpio.gz"
 printf '' | cpio -H newc -o --quiet | gzip -9 > "$EMPTY_RD"
-python3 "$REPO_ROOT/lineageos/device/samsung/gtelwifi/tools/mkbootimg_sprd.py" \
+python3 "$REPO_ROOT/tools/mkbootimg_sprd.py" \
 	--kernel "$KOUT/arch/arm/boot/zImage" \
 	--ramdisk "$EMPTY_RD" \
 	--sprd_dtb "$KOUT/arch/arm/boot/dts/unisoc/$DTB" \
@@ -161,12 +161,12 @@ sudo $MAKE INSTALL_MOD_PATH="$ROOTFS" INSTALL_MOD_STRIP=1 modules_install
 
 # Copy Wi-Fi/BT firmware and NVRAM (both gtel3g and gtelwifi compatible names)
 sudo mkdir -p "$ROOTFS/lib/firmware/brcm"
-sudo cp -f "$FW_SRC/firmware/brcm/brcmfmac43430-sdio.bin" "$ROOTFS/lib/firmware/brcm/"
-sudo cp -f "$FW_SRC/firmware/brcm/brcmfmac43430-sdio.clm_blob" "$ROOTFS/lib/firmware/brcm/"
-sudo cp -f "$FW_SRC/firmware/brcm/BCM43430A1.hcd" "$ROOTFS/lib/firmware/brcm/"
-sudo cp -f "$FW_SRC/configs/wifi/nvram_net.txt" "$ROOTFS/lib/firmware/brcm/brcmfmac43430-sdio.samsung,gtel3g.txt"
-sudo cp -f "$FW_SRC/configs/wifi/nvram_net.txt" "$ROOTFS/lib/firmware/brcm/brcmfmac43430-sdio.samsung,gtelwifi.txt"
-sudo cp -f "$FW_SRC/configs/wifi/nvram_net.txt" "$ROOTFS/lib/firmware/brcm/brcmfmac43430-sdio.txt"
+sudo cp -f "$FW_SRC/brcmfmac43430-sdio.bin" "$ROOTFS/lib/firmware/brcm/"
+sudo cp -f "$FW_SRC/brcmfmac43430-sdio.clm_blob" "$ROOTFS/lib/firmware/brcm/"
+sudo cp -f "$FW_SRC/BCM43430A1.hcd" "$ROOTFS/lib/firmware/brcm/"
+sudo cp -f "$FW_SRC/nvram_net.txt" "$ROOTFS/lib/firmware/brcm/brcmfmac43430-sdio.samsung,gtel3g.txt"
+sudo cp -f "$FW_SRC/nvram_net.txt" "$ROOTFS/lib/firmware/brcm/brcmfmac43430-sdio.samsung,gtelwifi.txt"
+sudo cp -f "$FW_SRC/nvram_net.txt" "$ROOTFS/lib/firmware/brcm/brcmfmac43430-sdio.txt"
 
 # Optional: extract rear (5 MP AF) & front camera sensor tables from stock firmware
 if [ -n "$STOCK_ARCHIVE" ]; then
@@ -220,7 +220,7 @@ if [ -n "$STOCK_ARCHIVE" ]; then
 	fi
 fi
 
-# Copy hardware integration files from packages/device-samsung-gtelwifi
+# Copy hardware integration files from device/
 sudo install -Dm644 "$PKG_DEV/drirc.conf" "$ROOTFS/usr/share/drirc.d/50-samsung-gtelwifi.conf"
 sudo install -Dm644 "$PKG_DEV/ucm2/gtelwifi.conf" "$ROOTFS/usr/share/alsa/ucm2/Unisoc/SC7730/gtelwifi/gtelwifi.conf"
 sudo install -Dm644 "$PKG_DEV/ucm2/HiFi.conf" "$ROOTFS/usr/share/alsa/ucm2/Unisoc/SC7730/gtelwifi/HiFi.conf"
@@ -477,11 +477,8 @@ apt-get install -y --no-install-recommends \
   gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-gl \
   gstreamer1.0-gtk3 gstreamer1.0-tools v4l-utils \
   python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gstreamer-1.0 \
-  zram-tools earlyoom gnome-packagekit \
+  zram-tools earlyoom usbutils \
   firefox-esr mpv yt-dlp gnome-console nautilus evince loupe
-
-# Optional GNOME Camera app (if present in trixie armhf)
-apt-get install -y --no-install-recommends snapshot 2>/dev/null || true
 
 # Locales (Polish + English)
 sed -i 's/^# *en_US.UTF-8/en_US.UTF-8/; s/^# *pl_PL.UTF-8/pl_PL.UTF-8/' /etc/locale.gen

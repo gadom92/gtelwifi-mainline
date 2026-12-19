@@ -178,7 +178,6 @@ CATALOG = [
     # --- SYSTEM ---
     ("System", "⭐ Qt5 + Qt6 Wayland", "Natywne uruchamianie aplikacji Qt na Wayland (bez XWayland!)", ["qtwayland5", "qt6-wayland"]),
     ("System", "⭐ EarlyOOM (Anty-zwiecha)", "Pilnuje RAM-u, żeby tablet nigdy się nie zawiesił", ["earlyoom"]),
-    ("System", "Pakiety (GNOME PackageKit)", "Pełna przeglądarka wszystkich pakietów Debiana", ["gnome-packagekit"]),
     ("System", "Synaptic", "Zaawansowany menedżer pakietów apt", ["synaptic"]),
     ("System", "htop", "Szybki monitor CPU, RAM i procesów w terminalu", ["htop"]),
     ("System", "btop", "Nowoczesny, kolorowy monitor zasobów w terminalu", ["btop"]),

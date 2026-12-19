@@ -7,6 +7,7 @@
 #
 # Usage:
 #   ./debian/build-debian.sh [/path/to/T561XXU0APL1.zip|tar.md5|/mnt/stock]
+#   ./debian/build-debian.sh --kernel-only   (fast ~1-2 min boot.img + modules.tar.gz only)
 #
 # Passing your stock Android 4.4 firmware archive (optional) also extracts the
 # rear (5 MP AF) and front camera register tables into /lib/firmware/.
@@ -22,7 +23,14 @@
 set -euo pipefail
 
 REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
-STOCK_ARCHIVE=${1:-}
+KERNEL_ONLY=0
+STOCK_ARCHIVE=""
+for arg in "$@"; do
+	case "$arg" in
+		--kernel-only) KERNEL_ONLY=1 ;;
+		*) STOCK_ARCHIVE="$arg" ;;
+	esac
+done
 KVER=${KVER:-7.3.1}
 DTB=${DTB:-sc7730-samsung-gtel3g.dtb}
 DEBIAN_SUITE=${DEBIAN_SUITE:-trixie}
@@ -51,13 +59,18 @@ need() {
 	}
 }
 
-for cmd in arm-linux-gnueabihf-gcc bc bison cpio curl debootstrap flex git make python3 qemu-arm-static rsync; do
+for cmd in arm-linux-gnueabihf-gcc bc bison cpio curl flex git make python3; do
 	need "$cmd"
 done
+if [ "$KERNEL_ONLY" -eq 0 ]; then
+	for cmd in debootstrap qemu-arm-static rsync; do
+		need "$cmd"
+	done
+fi
 
 mkdir -p "$WORK_DIR" "$OUT_DIR"
 
-echo "=== [1/5] Preparing Linux $KVER + patches 0001-0131 ==="
+echo "=== [1/5] Preparing Linux $KVER + patches 0001-0132 ==="
 TARBALL="$WORK_DIR/linux-$KVER.tar.xz"
 if [ ! -f "$TARBALL" ]; then
 	curl -fL -o "$TARBALL" "https://cdn.kernel.org/pub/linux/kernel/v${KVER%%.*}.x/linux-$KVER.tar.xz"
@@ -105,6 +118,16 @@ python3 "$REPO_ROOT/lineageos/device/samsung/gtelwifi/tools/mkbootimg_sprd.py" \
 	-o "$OUT_DIR/debian-gtel3g-boot.img"
 
 echo "  -> Built $OUT_DIR/debian-gtel3g-boot.img ($(stat -c%s "$OUT_DIR/debian-gtel3g-boot.img") bytes)"
+
+if [ "$KERNEL_ONLY" -eq 1 ]; then
+	MOD_STAGE=$(mktemp -d)
+	$MAKE INSTALL_MOD_PATH="$MOD_STAGE" INSTALL_MOD_STRIP=1 modules_install >/dev/null
+	tar -C "$MOD_STAGE" -czf "$OUT_DIR/debian-gtel3g-modules.tar.gz" lib/modules
+	rm -rf "$MOD_STAGE"
+	echo "  -> Built $OUT_DIR/debian-gtel3g-modules.tar.gz ($(stat -c%s "$OUT_DIR/debian-gtel3g-modules.tar.gz") bytes)"
+	echo "Kernel-only build complete!"
+	exit 0
+fi
 
 echo "=== [3/5] Building Debian $DEBIAN_SUITE (armhf) + Phosh rootfs (requires sudo) ==="
 sudo rm -rf "$ROOTFS"

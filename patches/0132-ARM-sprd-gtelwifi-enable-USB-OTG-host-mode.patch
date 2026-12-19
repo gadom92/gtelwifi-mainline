@@ -1,0 +1,476 @@
+From b09d95657476124f01c81dbf577afb6d21c90484 Mon Sep 17 00:00:00 2001
+From: gadom92 <gadom92@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 12:36:13 +0000
+Subject: [PATCH] ARM: sprd: gtelwifi: enable USB OTG host mode
+
+Wire the SM5504 MUIC EXTCON_USB_HOST event to dwc2's usb-role-switch and
+expose the SMB358 5 V boost regulator (usb-vbus) to dwc2 as vbus-supply,
+switching the SC7730 USB controller from peripheral-only to dual-role OTG:
+
+- dts: add usb-vbus child regulator on SMB358 charger@6a and switch &usb
+  to dr_mode = "otg" with vbus-supply = <&usb_vbus> and extcon = <&muic>.
+- mach-sprd/usb-bringup: keep AP_APB_USB_PHY_TUNE mapped and export
+  sprd_usb_phy_tune(bool host) to switch between the vendor device
+  (0x44076e33) and host (0x44073133) PHY tune values.
+- smb347-charger: use SMB358's 250/500/750/900 mA OTG current-limit table
+  with Samsung's 250 mA soft-start -> 500 mA sequence, clear CMD_B when
+  enabling OTG VBUS, and skip input-limit updates while EXTCON_USB_HOST is
+  asserted.
+- dwc2: subscribe to an optional extcon phandle (EXTCON_USB_HOST), keep
+  vbus_supply enable/disable balanced, honor role_sw_role instead of raw
+  GOTGCTL_CONID_B on cores without a wired ID pin, queue wf_otg directly
+  on role transitions, and cleanly disconnect the HCD when returning to
+  device mode.
+---
+ .../dts/unisoc/sc7730-samsung-gtelwifi.dts    |  7 ++
+ arch/arm/mach-sprd/usb-bringup.c              | 18 ++++-
+ drivers/power/supply/smb347-charger.c         | 40 ++++++++++-
+ drivers/usb/dwc2/core.h                       |  6 ++
+ drivers/usb/dwc2/drd.c                        | 70 ++++++++++++++++++-
+ drivers/usb/dwc2/hcd.c                        | 59 ++++++++++++----
+ drivers/usb/dwc2/platform.c                   | 13 ++++
+ 7 files changed, 191 insertions(+), 22 deletions(-)
+
+diff --git a/arch/arm/boot/dts/unisoc/sc7730-samsung-gtelwifi.dts b/arch/arm/boot/dts/unisoc/sc7730-samsung-gtelwifi.dts
+index 3333a0a..074b4d5 100644
+--- a/arch/arm/boot/dts/unisoc/sc7730-samsung-gtelwifi.dts
++++ b/arch/arm/boot/dts/unisoc/sc7730-samsung-gtelwifi.dts
+@@ -61,6 +61,10 @@
+ 			extcon = <&muic>;
+ 			summit,mains-current-limit-microamp = <1800000>;
+ 			monitored-battery = <&battery>;
++
++			usb_vbus: usb-vbus {
++				regulator-name = "smb347-usb-vbus";
++			};
+ 		};
+ 	};
+ 
+@@ -637,6 +641,9 @@
+ };
+ 
+ &usb {
++	dr_mode = "otg";
++	vbus-supply = <&usb_vbus>;
++	extcon = <&muic>;
+ 	status = "okay";
+ };
+ 
+diff --git a/arch/arm/mach-sprd/usb-bringup.c b/arch/arm/mach-sprd/usb-bringup.c
+index c997c52..e5f54b7 100644
+--- a/arch/arm/mach-sprd/usb-bringup.c
++++ b/arch/arm/mach-sprd/usb-bringup.c
+@@ -20,6 +20,7 @@
+ 
+ #include <linux/bits.h>
+ #include <linux/delay.h>
++#include <linux/export.h>
+ #include <linux/init.h>
+ #include <linux/io.h>
+ #include <linux/of.h>
+@@ -55,8 +56,20 @@
+ #define DWC2_GHWCFG(n)		(0x44 + 4 * ((n) - 1))
+ #define DWC2_DPTXFSIZN(n)	(0x104 + 4 * ((n) - 1))
+ 
+-/* "tune_value" of the vendor usb@f5116000 node for gtelwifi */
++/* "tune_value" and "tune_value_host" of the vendor usb@f5116000 node */
+ #define GTELWIFI_PHY_TUNE	0x44076e33
++#define GTELWIFI_PHY_TUNE_HOST	0x44073133
++
++static void __iomem *usb_phy_tune_reg;
++
++void sprd_usb_phy_tune(bool host)
++{
++	if (!usb_phy_tune_reg)
++		return;
++	writel(host ? GTELWIFI_PHY_TUNE_HOST : GTELWIFI_PHY_TUNE,
++	       usb_phy_tune_reg);
++}
++EXPORT_SYMBOL_GPL(sprd_usb_phy_tune);
+ 
+ static void __init rmw(void __iomem *reg, u32 clr, u32 set)
+ {
+@@ -116,6 +129,7 @@ static int __init sprd_usb_bringup(void)
+ 	/* 5. PHY control and tune */
+ 	rmw(apb + 8, 0, AP_APB_PHY_CTRL_BIT9);
+ 	writel(GTELWIFI_PHY_TUNE, apb);
++	usb_phy_tune_reg = apb;
+ 
+ 	pr_info("sprd-usb: after: PWR_CTRL %08x AHB_EB %08x PHY_CTRL %08x TUNE %08x GSNPSID %08x\n",
+ 		readl(aon + AON_APB_PWR_CTRL), readl(ahb + AP_AHB_EB),
+@@ -138,7 +152,7 @@ static int __init sprd_usb_bringup(void)
+ out:
+ 	if (usb)
+ 		iounmap(usb);
+-	if (apb)
++	if (apb && !usb_phy_tune_reg)
+ 		iounmap(apb);
+ 	if (ahb)
+ 		iounmap(ahb);
+diff --git a/drivers/power/supply/smb347-charger.c b/drivers/power/supply/smb347-charger.c
+index 96bfd1f..5914de2 100644
+--- a/drivers/power/supply/smb347-charger.c
++++ b/drivers/power/supply/smb347-charger.c
+@@ -746,6 +746,9 @@ static void smb347_extcon_work(struct work_struct *work)
+ 	unsigned int limit = 0, cmd_b = CMD_B_USB5;
+ 	int code, ret;
+ 
++	if (extcon_get_state(smb->edev, EXTCON_USB_HOST) > 0)
++		return;
++
+ 	if (extcon_get_state(smb->edev, EXTCON_CHG_USB_DCP) > 0)
+ 		limit = smb->mains_current_limit;
+ 	else if (extcon_get_state(smb->edev, EXTCON_CHG_USB_CDP) > 0)
+@@ -1479,6 +1482,16 @@ static int smb347_usb_vbus_get_current_limit(struct regulator_dev *rdev)
+ 	if (ret < 0)
+ 		return ret;
+ 
++	if (smb->id == SMB358) {
++		static const unsigned int smb358_otg_lim[] = {
++			250000, 500000, 750000, 900000,
++		};
++		const unsigned int mask = CFG_OTG_CURRENT_LIMIT_750mA |
++					  CFG_OTG_CURRENT_LIMIT_250mA;
++
++		return smb358_otg_lim[(val & mask) >> 2];
++	}
++
+ 	/*
+ 	 * It's unknown what happens if this bit is unset due to lack of
+ 	 * access to the datasheet, assume it's limit-enable.
+@@ -1494,11 +1507,23 @@ static int smb347_usb_vbus_set_new_current_limit(struct smb347_charger *smb,
+ {
+ 	const unsigned int mask = CFG_OTG_CURRENT_LIMIT_750mA |
+ 				  CFG_OTG_CURRENT_LIMIT_250mA;
+-	unsigned int val = CFG_OTG_CURRENT_LIMIT_250mA;
++	unsigned int val;
+ 	int ret;
+ 
+-	if (max_uA >= 750000)
+-		val |= CFG_OTG_CURRENT_LIMIT_750mA;
++	if (smb->id == SMB358) {
++		if (max_uA >= 900000)
++			val = mask;
++		else if (max_uA >= 750000)
++			val = CFG_OTG_CURRENT_LIMIT_750mA;
++		else if (max_uA >= 500000)
++			val = CFG_OTG_CURRENT_LIMIT_250mA;
++		else
++			val = 0;
++	} else {
++		val = CFG_OTG_CURRENT_LIMIT_250mA;
++		if (max_uA >= 750000)
++			val |= CFG_OTG_CURRENT_LIMIT_750mA;
++	}
+ 
+ 	ret = regmap_update_bits(smb->regmap, CFG_OTG, mask, val);
+ 	if (ret < 0)
+@@ -1559,6 +1584,8 @@ static int smb347_usb_vbus_regulator_enable(struct regulator_dev *rdev)
+ 	}
+ 
+ 	max_uA = ret;
++	if (smb->id == SMB358 && max_uA < 500000)
++		max_uA = 500000;
+ 
+ 	ret = smb347_usb_vbus_set_new_current_limit(smb, 250000);
+ 	if (ret < 0) {
+@@ -1572,6 +1599,10 @@ static int smb347_usb_vbus_regulator_enable(struct regulator_dev *rdev)
+ 		goto done;
+ 	}
+ 
++	if (smb->id == SMB358)
++		regmap_update_bits(smb->regmap, CMD_B,
++				   CMD_B_HC_MODE | CMD_B_USB5, 0);
++
+ 	smb->usb_vbus_enabled = true;
+ 
+ 	ret = smb347_usb_vbus_set_new_current_limit(smb, max_uA);
+@@ -1579,6 +1610,8 @@ static int smb347_usb_vbus_regulator_enable(struct regulator_dev *rdev)
+ 		dev_err(smb->dev, "failed to restore USB VBUS current limit\n");
+ 		goto done;
+ 	}
++
++	dev_info(smb->dev, "USB OTG VBUS enabled (%d mA)\n", max_uA / 1000);
+ done:
+ 	smb347_set_writable(smb, false, true);
+ 
+@@ -1601,6 +1634,7 @@ static int smb347_usb_vbus_regulator_disable(struct regulator_dev *rdev)
+ 	}
+ 
+ 	smb->usb_vbus_enabled = false;
++	dev_info(smb->dev, "USB OTG VBUS disabled\n");
+ 
+ 	if (device_property_read_bool(&rdev->dev, "summit,needs-inok-toggle")) {
+ 		unsigned int sysok = 0;
+diff --git a/drivers/usb/dwc2/core.h b/drivers/usb/dwc2/core.h
+index 8d69b18..6f4ee5b 100644
+--- a/drivers/usb/dwc2/core.h
++++ b/drivers/usb/dwc2/core.h
+@@ -12,6 +12,7 @@
+ #include <linux/device-id/pci.h>
+ #include <linux/phy/phy.h>
+ #include <linux/regulator/consumer.h>
++#include <linux/extcon.h>
+ #include <linux/usb/gadget.h>
+ #include <linux/usb/otg.h>
+ #include <linux/usb/phy.h>
+@@ -1070,6 +1071,10 @@ struct dwc2_hsotg {
+ 	struct usb_role_switch *role_sw;
+ 	enum usb_dr_mode role_sw_default_mode;
+ 	enum usb_role role_sw_role;
++	struct extcon_dev *edev;
++	struct notifier_block edev_nb;
++	struct work_struct edev_work;
++	unsigned int vbus_enabled:1;
+ 	unsigned int hcd_enabled:1;
+ 	unsigned int gadget_enabled:1;
+ 	unsigned int ll_hw_enabled:1;
+@@ -1404,6 +1409,7 @@ static inline int dwc2_is_device_mode(struct dwc2_hsotg *hsotg)
+ }
+ 
+ int dwc2_drd_init(struct dwc2_hsotg *hsotg);
++int dwc2_drd_start_extcon(struct dwc2_hsotg *hsotg);
+ void dwc2_drd_suspend(struct dwc2_hsotg *hsotg);
+ void dwc2_drd_resume(struct dwc2_hsotg *hsotg);
+ void dwc2_drd_exit(struct dwc2_hsotg *hsotg);
+diff --git a/drivers/usb/dwc2/drd.c b/drivers/usb/dwc2/drd.c
+index 3a6557e..5936c08 100644
+--- a/drivers/usb/dwc2/drd.c
++++ b/drivers/usb/dwc2/drd.c
+@@ -8,11 +8,18 @@
+  */
+ 
+ #include <linux/clk.h>
++#include <linux/devm-helpers.h>
+ #include <linux/iopoll.h>
+ #include <linux/platform_device.h>
+ #include <linux/usb/role.h>
+ #include "core.h"
+ 
++#ifdef CONFIG_SPRD_USB_BRINGUP
++extern void sprd_usb_phy_tune(bool host);
++#else
++static inline void sprd_usb_phy_tune(bool host) {}
++#endif
++
+ #define dwc2_ovr_gotgctl(gotgctl) \
+ 	((gotgctl) |= GOTGCTL_BVALOEN | GOTGCTL_AVALOEN | GOTGCTL_VBVALOEN | \
+ 	 GOTGCTL_DBNCE_FLTR_BYPASS)
+@@ -145,7 +152,8 @@ static int dwc2_drd_role_sw_set(struct usb_role_switch *sw, enum usb_role role)
+ 		already = dwc2_ovr_avalid(hsotg, true);
+ 	} else if (role == USB_ROLE_DEVICE) {
+ 		already = dwc2_ovr_bvalid(hsotg, true);
+-		if (dwc2_is_device_enabled(hsotg)) {
++		if (dwc2_is_device_mode(hsotg) &&
++		    dwc2_is_device_enabled(hsotg)) {
+ 			/* This clear DCTL.SFTDISCON bit */
+ 			dwc2_hsotg_core_connect(hsotg);
+ 		}
+@@ -161,9 +169,18 @@ static int dwc2_drd_role_sw_set(struct usb_role_switch *sw, enum usb_role role)
+ 
+ 	spin_unlock_irqrestore(&hsotg->lock, flags);
+ 
+-	if (!already && hsotg->dr_mode == USB_DR_MODE_OTG)
++	if (!already && hsotg->dr_mode == USB_DR_MODE_OTG) {
++		sprd_usb_phy_tune(role == USB_ROLE_HOST);
+ 		/* This will raise a Connector ID Status Change Interrupt */
+ 		dwc2_force_mode(hsotg, role == USB_ROLE_HOST);
++		/*
++		 * Cores without a wired ID pin (e.g. DWC2 2.94a on SC7730)
++		 * may not raise CONIDSTSCHNG when forcing mode; queue the
++		 * OTG transition worker directly (idempotent if already queued).
++		 */
++		if (hsotg->wq_otg)
++			queue_work(hsotg->wq_otg, &hsotg->wf_otg);
++	}
+ 
+ 	if (!hsotg->ll_hw_enabled && hsotg->clk)
+ 		clk_disable_unprepare(hsotg->clk);
+@@ -182,6 +199,55 @@ static enum usb_role dwc2_drd_role_sw_get(struct usb_role_switch *sw)
+ 	return hsotg->role_sw_role;
+ }
+ 
++static void dwc2_drd_extcon_work(struct work_struct *work)
++{
++	struct dwc2_hsotg *hsotg = container_of(work, struct dwc2_hsotg,
++						edev_work);
++	enum usb_role role;
++
++	if (extcon_get_state(hsotg->edev, EXTCON_USB_HOST) > 0)
++		role = USB_ROLE_HOST;
++	else
++		role = USB_ROLE_DEVICE;
++
++	dev_info(hsotg->dev, "extcon role -> %s\n",
++		 role == USB_ROLE_HOST ? "host" : "device");
++	usb_role_switch_set_role(hsotg->role_sw, role);
++}
++
++static int dwc2_drd_extcon_nb(struct notifier_block *nb,
++			      unsigned long event, void *ptr)
++{
++	struct dwc2_hsotg *hsotg = container_of(nb, struct dwc2_hsotg,
++						edev_nb);
++
++	schedule_work(&hsotg->edev_work);
++	return NOTIFY_OK;
++}
++
++int dwc2_drd_start_extcon(struct dwc2_hsotg *hsotg)
++{
++	int ret;
++
++	if (!hsotg->edev || !hsotg->role_sw)
++		return 0;
++
++	ret = devm_work_autocancel(hsotg->dev, &hsotg->edev_work,
++				   dwc2_drd_extcon_work);
++	if (ret)
++		return ret;
++
++	hsotg->edev_nb.notifier_call = dwc2_drd_extcon_nb;
++	ret = devm_extcon_register_notifier(hsotg->dev, hsotg->edev,
++					    EXTCON_USB_HOST,
++					    &hsotg->edev_nb);
++	if (ret)
++		return ret;
++
++	schedule_work(&hsotg->edev_work);
++	return 0;
++}
++
+ int dwc2_drd_init(struct dwc2_hsotg *hsotg)
+ {
+ 	struct usb_role_switch_desc role_sw_desc = {0};
+diff --git a/drivers/usb/dwc2/hcd.c b/drivers/usb/dwc2/hcd.c
+index cd0dc87..0e3e240 100644
+--- a/drivers/usb/dwc2/hcd.c
++++ b/drivers/usb/dwc2/hcd.c
+@@ -133,18 +133,30 @@ static void dwc2_gusbcfg_init(struct dwc2_hsotg *hsotg)
+ 
+ static int dwc2_vbus_supply_init(struct dwc2_hsotg *hsotg)
+ {
+-	if (hsotg->vbus_supply)
+-		return regulator_enable(hsotg->vbus_supply);
++	int ret;
+ 
+-	return 0;
++	if (!hsotg->vbus_supply || hsotg->vbus_enabled)
++		return 0;
++
++	ret = regulator_enable(hsotg->vbus_supply);
++	if (!ret)
++		hsotg->vbus_enabled = 1;
++
++	return ret;
+ }
+ 
+ static int dwc2_vbus_supply_exit(struct dwc2_hsotg *hsotg)
+ {
+-	if (hsotg->vbus_supply)
+-		return regulator_disable(hsotg->vbus_supply);
++	int ret;
+ 
+-	return 0;
++	if (!hsotg->vbus_supply || !hsotg->vbus_enabled)
++		return 0;
++
++	ret = regulator_disable(hsotg->vbus_supply);
++	if (!ret)
++		hsotg->vbus_enabled = 0;
++
++	return ret;
+ }
+ 
+ /**
+@@ -3140,6 +3152,7 @@ static void dwc2_conn_id_status_change(struct work_struct *work)
+ 						wf_otg);
+ 	u32 count = 0;
+ 	u32 gotgctl;
++	bool is_device;
+ 	unsigned long flags;
+ 
+ 	dev_dbg(hsotg->dev, "%s()\n", __func__);
+@@ -3149,8 +3162,19 @@ static void dwc2_conn_id_status_change(struct work_struct *work)
+ 	dev_dbg(hsotg->dev, "gotgctl.b.conidsts=%d\n",
+ 		!!(gotgctl & GOTGCTL_CONID_B));
+ 
++	if (hsotg->role_sw)
++		is_device = (hsotg->role_sw_role != USB_ROLE_HOST);
++	else
++		is_device = !!(gotgctl & GOTGCTL_CONID_B);
++
+ 	/* B-Device connector (Device Mode) */
+-	if (gotgctl & GOTGCTL_CONID_B) {
++	if (is_device) {
++		cancel_delayed_work(&hsotg->start_work);
++		if (hsotg->op_state == OTG_STATE_A_HOST) {
++			spin_lock_irqsave(&hsotg->lock, flags);
++			dwc2_hcd_disconnect(hsotg, true);
++			spin_unlock_irqrestore(&hsotg->lock, flags);
++		}
+ 		dwc2_vbus_supply_exit(hsotg);
+ 		/* Wait for switch to device mode */
+ 		dev_dbg(hsotg->dev, "connId B\n");
+@@ -3165,14 +3189,19 @@ static void dwc2_conn_id_status_change(struct work_struct *work)
+ 				 dwc2_is_host_mode(hsotg) ? "Host" :
+ 				 "Peripheral");
+ 			msleep(20);
+-			/*
+-			 * Sometimes the initial GOTGCTRL read is wrong, so
+-			 * check it again and jump to host mode if that was
+-			 * the case.
+-			 */
+-			gotgctl = dwc2_readl(hsotg, GOTGCTL);
+-			if (!(gotgctl & GOTGCTL_CONID_B))
+-				goto host;
++			if (hsotg->role_sw) {
++				if (hsotg->role_sw_role == USB_ROLE_HOST)
++					goto host;
++			} else {
++				/*
++				 * Sometimes the initial GOTGCTRL read is wrong, so
++				 * check it again and jump to host mode if that was
++				 * the case.
++				 */
++				gotgctl = dwc2_readl(hsotg, GOTGCTL);
++				if (!(gotgctl & GOTGCTL_CONID_B))
++					goto host;
++			}
+ 			if (++count > 250)
+ 				break;
+ 		}
+diff --git a/drivers/usb/dwc2/platform.c b/drivers/usb/dwc2/platform.c
+index ef0d730..a058a12 100644
+--- a/drivers/usb/dwc2/platform.c
++++ b/drivers/usb/dwc2/platform.c
+@@ -480,6 +480,14 @@ static int dwc2_driver_probe(struct platform_device *dev)
+ 			return retval;
+ 	}
+ 
++	if (IS_ENABLED(CONFIG_EXTCON) &&
++	    device_property_present(hsotg->dev, "extcon")) {
++		hsotg->edev = extcon_get_edev_by_phandle(hsotg->dev, 0);
++		if (IS_ERR(hsotg->edev))
++			return dev_err_probe(hsotg->dev, PTR_ERR(hsotg->edev),
++					     "cannot get extcon device\n");
++	}
++
+ 	retval = dwc2_lowlevel_hw_enable(hsotg);
+ 	if (retval)
+ 		return retval;
+@@ -625,6 +633,11 @@ static int dwc2_driver_probe(struct platform_device *dev)
+ 		}
+ 	}
+ #endif /* CONFIG_USB_DWC2_PERIPHERAL || CONFIG_USB_DWC2_DUAL_ROLE */
++	retval = dwc2_drd_start_extcon(hsotg);
++	if (retval)
++		dev_warn(hsotg->dev, "failed to start extcon notifier: %d\n",
++			 retval);
++
+ 	return 0;
+ 
+ #if IS_ENABLED(CONFIG_USB_DWC2_PERIPHERAL) || \
+-- 
+2.56.1
+
